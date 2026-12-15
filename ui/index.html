@@ -53,13 +53,9 @@
                 max-height: 140px; overflow: auto; }
   .tag.vocabulary { background: var(--tag-vocabulary); }
   .tag.brand { background: var(--tag-brand); }
-  .preview { display: grid; grid-template-rows: minmax(320px, 1fr) auto; gap: 12px; min-height: 0; }
+  .preview { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; gap: 12px; min-height: 0; }
   iframe { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  .object { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
-  .object b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-  .object small { color: var(--muted); }
   .muted { color: var(--muted); }
-  #objects { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
 </style>
 </head>
 <body>
@@ -103,6 +99,10 @@
 
   <!-- The output, and a prompt box for every part of it -->
   <section class="pane preview">
+    <div class="row" style="justify-content:space-between">
+      <h2>Output · hover a part, click it to change it</h2>
+      <label class="check"><input type="checkbox" id="edit-mode" checked> Click to edit</label>
+    </div>
     <iframe id="preview" sandbox="allow-scripts" src="/output" title="Generated output"></iframe>
     <div style="display:grid;gap:10px">
       <h2>Change the whole page</h2>
@@ -110,8 +110,6 @@
         <input type="text" id="say" placeholder="e.g. add a FAQ at the bottom">
         <button id="say-send">Send</button>
       </div>
-      <h2>Change one part</h2>
-      <div id="objects" class="muted">Nothing built yet.</div>
     </div>
   </section>
 </main>
@@ -203,23 +201,24 @@ function renderMemories(result) {
   }
 }
 
-function renderObjects(objects) {
-  const box = $("objects");
-  box.replaceChildren();
-  if (!objects.length) { box.className = "muted"; box.textContent = "Nothing built yet."; return; }
-  box.className = "";
-  for (const object of objects) {
-    const card = el("div", { class: "object" });
-    const input = el("input", { type: "text", placeholder: `Change ${object.id}…` });
-    const button = el("button", {}, "Apply");
-    button.onclick = () => { if (input.value.trim()) post("/edit", { id: object.id, text: input.value }); };
-    input.onkeydown = (e) => { if (e.key === "Enter") button.click(); };
-    const row = el("div", { class: "row", style: "flex-wrap:nowrap" });
-    row.append(input, button);
-    card.append(el("b", {}, object.id), el("small", {}, object.summary.slice(0, 90)), row);
-    box.append(card);
+// --- click-to-edit inside the preview (ui/editor.js runs in there) -----------------------
+let knownParts = [];
+window.addEventListener("message", (event) => {
+  if (event.source !== $("preview").contentWindow || !event.data) return;  // only our preview
+  const data = event.data;
+  if (data.type === "ail-ready") {
+    knownParts = data.parts || [];
+    sendEditMode();
   }
+  if (data.type === "ail-edit" && knownParts.includes(data.id) && typeof data.text === "string") {
+    post("/edit", { id: data.id, text: data.text });
+  }
+});
+
+function sendEditMode() {
+  $("preview").contentWindow.postMessage({ type: "ail-mode", editing: $("edit-mode").checked }, "*");
 }
+$("edit-mode").onchange = sendEditMode;
 
 async function poll() {
   const state = await fetch("/state").then((r) => r.json()).catch(() => null);
@@ -240,10 +239,7 @@ async function poll() {
     $("preview").src = "/output?t=" + Date.now();
     $("frame").src = "/frame/latest?t=" + Date.now();
   }
-  const objectsKey = JSON.stringify(state.objects);  // redraw only on change, keeps your typing
-  if (objectsKey !== lastObjects) { lastObjects = objectsKey; renderObjects(state.objects); }
 }
-let lastObjects = null;
 
 poll();
 setInterval(poll, 1500);

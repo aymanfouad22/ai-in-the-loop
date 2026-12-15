@@ -23,6 +23,7 @@ from app.memory import ROOT
 from app.scenes import SCENES
 
 UI_FILE = ROOT / "ui" / "index.html"
+EDITOR_FILE = ROOT / "ui" / "editor.js"
 CAPTURES = ROOT / "captures"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -74,12 +75,19 @@ def index():
 
 @app.get("/output")
 def output():
-    """The current generated page, shown in the sandboxed preview."""
+    """The current generated page, with the click-to-edit script added for the preview.
+
+    The saved file is not changed; the script only exists in what the preview shows.
+    """
     state = pipeline.load_state() or {}
     config = SCENES.get(state.get("scene"))
     if not config or not config["output"].exists():
         return HTMLResponse("<p style='font-family:sans-serif;color:#888'>Nothing built yet.</p>")
-    return FileResponse(config["output"], media_type="text/html")
+    html = config["output"].read_text()
+    script = f"<script>{EDITOR_FILE.read_text()}</script>"
+    position = html.lower().rfind("</body>")
+    html = html[:position] + script + html[position:] if position != -1 else html + script
+    return HTMLResponse(html)
 
 
 @app.get("/frame/latest")
