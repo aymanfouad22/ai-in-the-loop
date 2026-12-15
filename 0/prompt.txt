@@ -1,0 +1,5 @@
+did you do as i say like fields for the components and prompt field to edit those specefic fields ?
+
+---
+
+i dont want it as a list it n eeds to be like a box around the object itself when clicking give th input field
