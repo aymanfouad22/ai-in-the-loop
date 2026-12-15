@@ -1,0 +1,15 @@
+why is it taking a long time
+
+---
+
+okey lemme know when its done where is it grabbing context ?
+
+---
+
+<task-notification>
+<task-id>b41n96nvz</task-id>
+<tool-use-id>toolu_01Fy2dh1QxQXm3CFzhHU7um8</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/b41n96nvz.output</output-file>
+<status>completed</status>
+<summary>Background command "Test ID cleanup and replay the live edit" completed (exit code 0)</summary>
+</task-notification>
