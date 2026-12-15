@@ -33,6 +33,8 @@ async def load():
 
 async def recall(question, datasets=None, session_id=None):
     """Ask memory a question. Returns a list of {"text", "dataset"} dicts."""
+    # Without datasets, Cognee routes to a single best-matching dataset; search all sources.
+    datasets = datasets or list(SOURCES)
     results = await cognee.recall(question, datasets=datasets, session_id=session_id)
     memories = []
     for result in results:
