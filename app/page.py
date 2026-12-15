@@ -27,15 +27,21 @@ def outline(page):
     return "\n".join(lines)
 
 
+def clean_id(value):
+    """Models sometimes echo placeholder text, e.g. '<existing cta>' or 'section:cta'."""
+    value = re.sub(r"[<>]|\bexisting\b|\bsection:?", "", str(value)).strip().lower()
+    return re.sub(r"\s+", "-", value)
+
+
 def apply(page, edit):
     """Apply one edit. Raises ValueError if it does not fit the page (caller rebuilds instead)."""
-    action, section_id = edit["action"], edit["id"]
+    action, section_id = edit["action"], clean_id(edit["id"])
     ids = section_ids(page)
 
     if action == "add":
         if section_id in ids:
             raise ValueError(f"section '{section_id}' already exists")
-        after = edit.get("after", "end")
+        after = clean_id(edit.get("after", "end"))
         block = wrap(section_id, edit["html"])
         if after == "end":
             if not ids:

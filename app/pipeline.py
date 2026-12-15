@@ -164,9 +164,10 @@ def edit(config, seen, memories):
     reply = vision.ask_json(
         f"{config['goal']}\n\nThe page already has these sections:\n{page.outline(current)}\n\n"
         f"New elements were just drawn: {json.dumps(seen)}\n\n{rules_text(memories)}\n\n"
-        'Return {"edits": [{"action": "add", "after": "<existing section id, start or end>", '
-        '"id": "<new short lowercase id>", "html": "<the new section HTML, Tailwind classes, '
-        'no markers>"}]}. Usually that is one "add" per new element. Existing sections are '
+        f"Valid values for \"after\": {', '.join(page.section_ids(current))}, start, end.\n"
+        'Return {"edits": [{"action": "add", "after": "cta", "id": "signup", "html": "<section '
+        'class=...>...</section>"}]} (example values; use Tailwind classes, no markers). '
+        'Usually that is one "add" per new element. Existing sections are '
         'already correct: never "replace" or "remove" one unless a new element directly changes '
         "it (for example, drawn on top of it)."
     )
