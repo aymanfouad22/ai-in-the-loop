@@ -81,6 +81,7 @@
       <label class="check"><input type="checkbox" id="use-memory" checked> Use memory</label>
       <label class="check"><input type="checkbox" id="rebuild"> Start a new page</label>
     </div>
+    <label class="check"><input type="checkbox" id="auto"> Auto-capture every 5 s</label>
     <h2>Last frame</h2>
     <img id="frame" alt="Last captured frame">
   </section>
@@ -168,7 +169,9 @@ $("capture").onclick = () => {
   canvas.getContext("2d").drawImage(video, 0, 0);
   canvas.toBlob(sendFrame, "image/jpeg", 0.9);
 };
-$("upload").onchange = (event) => { if (event.target.files[0]) sendFrame(event.target.files[0]); event.target.value = ""; };
+// v2: send a frame on a fixed interval while the camera runs.
+setInterval(() => { if ($("auto").checked && $("camera").srcObject && !busy) $("capture").click(); }, 5000);
+$("upload").onchange =(event) => { if (event.target.files[0]) sendFrame(event.target.files[0]); event.target.value = ""; };
 
 // --- instructions ------------------------------------------------------------------------
 $("say-send").onclick = () => { if ($("say").value.trim()) { post("/say", { text: $("say").value }); $("say").value = ""; } };
