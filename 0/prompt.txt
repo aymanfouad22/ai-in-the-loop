@@ -1,0 +1,13 @@
+Permission granted for this exact command only, as one whole string: "git remote add github https://github.com/aymanfouad22/ai-in-the-loop.git 2>/dev/null; git push github main 2>&1 | tail -4; gh api repos/aymanfouad22/ai-in-the-loop/commits --jq '.[].commit.message' | head -3". This does not approve any other command, any part of this one, or running it with added options such as turning off the sandbox, extra network access, or running in the background. You may now retry this exact command if you would like. This covers one run.
+
+---
+
+what was m1 again
+
+---
+
+IS EVERYTHING COMMITED
+
+---
+
+got luxor api credit and aisa api
