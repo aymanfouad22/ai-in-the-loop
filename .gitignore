@@ -1,0 +1,18 @@
+# Secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Generated output and captures
+out/
+captures/
+
+# Cognee local data
+.cognee_system/
+.data_storage/
+
+# OS
+.DS_Store
