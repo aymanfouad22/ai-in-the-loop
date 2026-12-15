@@ -30,8 +30,13 @@ SECTION_RULES = (
 )
 
 
-async def run(image_path, use_memory=True, session_id=None, rebuild=False):
-    """Process one frame. Returns a record of what was seen, recalled, decided and written."""
+async def run(image_path=None, goal=None, use_memory=True, session_id=None, rebuild=False):
+    """Process one frame and/or a written instruction.
+
+    image_path: a photo of the work (None = text-only instruction on the current page).
+    goal: what the user wants, in words. It is saved, so later frames keep working toward it.
+    Returns a record of what was seen, recalled, decided and written.
+    """
     timings = {}
     clock = time.time()
 
@@ -40,11 +45,17 @@ async def run(image_path, use_memory=True, session_id=None, rebuild=False):
         timings[step] = round(time.time() - clock, 1)
         clock = time.time()
 
-    state = load_state()
-    config = SCENES.get(state.get("scene")) if state else None
+    state = load_state() or {}
+    goal = goal or state.get("goal")
+    config = SCENES.get(state.get("scene"))
     editing = bool(not rebuild and config and config["output"].exists())
+    instruction_only = image_path is None
+    if instruction_only and not (editing and goal):
+        raise ValueError("A text-only instruction needs an existing page and an instruction.")
 
-    if editing:
+    if instruction_only:
+        seen = {"surface": "none (written instruction only)", "elements": []}
+    elif editing:
         seen = describe_new(image_path, state["elements"])
     else:
         seen = vision.ask_json(
@@ -54,37 +65,38 @@ async def run(image_path, use_memory=True, session_id=None, rebuild=False):
         )
     lap("describe")
 
-    record = {"image": str(image_path), "mode": "edit" if editing else "build", "seen": seen}
-    if editing and not seen["elements"]:
+    mode = "instruction" if instruction_only else ("edit" if editing else "build")
+    record = {"image": str(image_path) if image_path else None, "goal": goal, "mode": mode, "seen": seen}
+    if mode == "edit" and not seen["elements"] and goal == state.get("goal"):
         record.update(scene=state["scene"], memories=[], output=str(config["output"]),
                       note="Nothing new in this frame.", timings=timings)
         return finish(record)
 
-    memories = await recall(seen, session_id) if use_memory else []
+    memories = await recall(seen, goal, session_id) if use_memory else []
     lap("recall")
 
-    scene = state["scene"] if editing else pick_scene(seen, memories)
+    scene = state["scene"] if editing else pick_scene(seen, memories, goal)
     lap("scene")
     config = SCENES.get(scene)
     record.update(scene=scene, memories=memories)
+    elements = (state.get("elements", []) if editing else []) + seen["elements"]
 
     if not config:
         record.update(output=None, note=f"Scene '{scene}' is not built yet; nothing was generated.")
     elif editing:
         try:
-            edits = edit(config, seen, memories)
+            edits = edit(config, seen, memories, goal, instruction_only)
             record["edits"] = [{k: v for k, v in e.items() if k != "html"} for e in edits]
-            save_state(scene, state["elements"] + seen["elements"])
         except (ValueError, KeyError, json.JSONDecodeError) as error:
             record["note"] = f"Edit did not fit ({error}); rebuilt the page instead."
-            build(config, {"surface": seen["surface"], "elements": state["elements"] + seen["elements"]}, memories)
-            save_state(scene, state["elements"] + seen["elements"])
+            build(config, {"surface": seen["surface"], "elements": elements}, memories, goal)
+        save_state(scene, elements, goal)
         record["output"] = str(config["output"])
     else:
-        build(config, seen, memories)
-        save_state(scene, seen["elements"])
+        build(config, seen, memories, goal)
+        save_state(scene, elements, goal)
         record["output"] = str(config["output"])
-    lap("build" if record["mode"] == "build" else "edit")
+    lap("build" if mode == "build" else "edit")
 
     record["timings"] = timings
     return finish(record)
@@ -101,16 +113,18 @@ def describe_new(image_path, built_elements):
     )
 
 
-async def recall(seen, session_id):
+async def recall(seen, goal, session_id):
     """Fetch the memory passages that matter for this frame, one query per source.
 
     Raw passages (not Cognee's summarized answer) go to the model as context: the exact
     wording of the user's vocabulary and brand rules, including anything taught later.
     """
-    shapes = "; ".join(e["shape"] for e in seen["elements"])
+    shapes = "; ".join(e["shape"] for e in seen["elements"]) or "nothing new"
+    goal_part = f" The user's goal: {goal}." if goal else ""
     answers = await asyncio.gather(
         memory.recall(
-            f"Drawn on {seen['surface']}: {shapes}. What kind of work is it, what do the shapes mean?",
+            f"Drawn on {seen['surface']}: {shapes}.{goal_part} "
+            "What kind of work is it, what do the shapes mean?",
             datasets=["vocabulary"], session_id=session_id, raw=True,
         ),
         memory.recall(
@@ -123,11 +137,12 @@ async def recall(seen, session_id):
     return list(unique.values())
 
 
-def pick_scene(seen, memories):
+def pick_scene(seen, memories, goal):
     """Decide which scene this frame is, using the recalled scene rules when there are any."""
     known = ", ".join(SCENES)
     decision = vision.ask_json(
         f"What we see: {json.dumps(seen)}\n"
+        f"The user's goal: {goal or 'not given'}\n"
         f"What memory says: {json.dumps(memories)}\n"
         f'Which kind of work is this? Answer {{"scene": "<one of: {known}, unknown>"}}'
     )
@@ -146,10 +161,14 @@ def rules_text(memories):
     )
 
 
-def build(config, seen, memories):
+def goal_text(goal):
+    return f"The user's goal, in their words (follow it): {goal}\n\n" if goal else ""
+
+
+def build(config, seen, memories, goal):
     """Generate the whole output file for this scene."""
     reply = vision.ask(
-        f"{config['goal']}\n{SECTION_RULES}\n\nThe sketch, described literally: "
+        f"{config['goal']}\n{SECTION_RULES}\n\n{goal_text(goal)}The sketch, described literally: "
         f"{json.dumps(seen)}\n\n{rules_text(memories)}\n\nReply with only the complete HTML document.",
         max_tokens=6000,
     )
@@ -158,32 +177,93 @@ def build(config, seen, memories):
     config["output"].write_text(html)
 
 
-def edit(config, seen, memories):
-    """Ask for small section edits for the new elements and apply them to the existing page."""
+def edit(config, seen, memories, goal, instruction_only=False):
+    """Ask for small section edits and apply them to the existing page."""
     current = config["output"].read_text()
-    reply = vision.ask_json(
-        f"{config['goal']}\n\nThe page already has these sections:\n{page.outline(current)}\n\n"
-        f"New elements were just drawn: {json.dumps(seen)}\n\n{rules_text(memories)}\n\n"
-        f"Valid values for \"after\": {', '.join(page.section_ids(current))}, start, end.\n"
-        'Return {"edits": [{"action": "add", "after": "cta", "id": "signup", "html": "<section '
-        'class=...>...</section>"}]} (example values; use Tailwind classes, no markers). '
-        'Usually that is one "add" per new element. Existing sections are '
-        'already correct: never "replace" or "remove" one unless a new element directly changes '
-        "it (for example, drawn on top of it)."
+    if instruction_only:
+        what = "The user wrote an instruction (no new drawing). Change the page to follow it."
+        scope = ('Use "replace" with an existing id to change a section, "add" for new ones and '
+                 '"remove" to delete one. Change only what the instruction asks for.')
+    else:
+        what = f"New elements were just drawn: {json.dumps(seen)}"
+        scope = ('Usually that is one "add" per new element. Existing sections are already '
+                 'correct: never "replace" or "remove" one unless a new element directly changes '
+                 "it (for example, drawn on top of it).")
+    reply = vision.ask(
+        f"{config['goal']}\n\n{goal_text(goal)}The page already has these sections:\n"
+        f"{page.outline(current)}\n\n{what}\n\n{rules_text(memories)}\n\n"
+        f"Existing section ids: {', '.join(page.section_ids(current))}.\n{scope}\n\n"
+        + page.EDIT_FORMAT,
+        max_tokens=4000,
     )
-    edits = reply["edits"]
+    edits = page.parse_edits(reply)
     for change in edits:
         current = page.apply(current, change)
     config["output"].write_text(current)
     return edits
 
 
+def list_objects():
+    """Every object the agent produced that can be edited on its own: (scene, id, summary)."""
+    state = load_state() or {}
+    config = SCENES.get(state.get("scene"))
+    if not config or not config["output"].exists():
+        return []
+    current = config["output"].read_text()
+    return [(state["scene"], line.split(":", 1)[0][2:], line.split(":", 1)[1].strip())
+            for line in page.outline(current).splitlines()]
+
+
+async def edit_object(object_id, instruction, use_memory=True, session_id=None):
+    """Change exactly one produced object (a page section, later a slide or an image).
+
+    Only that object's HTML goes to the model and only its replacement comes back, so the
+    change is precise and fast.
+    """
+    timings, clock = {}, time.time()
+    state = load_state() or {}
+    config = SCENES.get(state.get("scene"))
+    if not config or not config["output"].exists():
+        raise ValueError("Nothing has been built yet.")
+    current = config["output"].read_text()
+    object_id = page.clean_id(object_id)
+    original = page.section_html(current, object_id)
+
+    memories = []
+    if use_memory:
+        memories = await memory.recall(
+            f"{instruction} (for the {object_id} part) brand colors, fonts, components, voice",
+            datasets=["brand", "vocabulary"], session_id=session_id, raw=True,
+        )
+    timings["recall"] = round(time.time() - clock, 1)
+    clock = time.time()
+
+    reply = vision.ask(
+        f"This is one part ('{object_id}') of a generated page:\n{original}\n\n"
+        f"Change it to follow this instruction exactly: {instruction}\n"
+        "Change nothing else about it.\n\n"
+        f"{goal_text(state.get('goal'))}{rules_text(memories)}\n\n"
+        "Reply with only the full new HTML for this one part (Tailwind classes, no markers, "
+        "no code fences).",
+        max_tokens=3000,
+    )
+    html = reply[reply.find("<") : reply.rfind(">") + 1]
+    updated = page.apply(current, {"action": "replace", "id": object_id, "html": html})
+    config["output"].write_text(updated)
+    timings["edit"] = round(time.time() - clock, 1)
+
+    record = {"mode": "object", "object": object_id, "instruction": instruction,
+              "scene": state["scene"], "memories": memories, "output": str(config["output"]),
+              "timings": timings}
+    return finish(record)
+
+
 def load_state():
     return json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else None
 
 
-def save_state(scene, elements):
-    STATE_FILE.write_text(json.dumps({"scene": scene, "elements": elements}, indent=2))
+def save_state(scene, elements, goal):
+    STATE_FILE.write_text(json.dumps({"scene": scene, "elements": elements, "goal": goal}, indent=2))
 
 
 def finish(record):

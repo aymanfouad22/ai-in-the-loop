@@ -27,6 +27,46 @@ def outline(page):
     return "\n".join(lines)
 
 
+def section_html(page, section_id):
+    """The HTML inside one section."""
+    for match in SECTION.finditer(page):
+        if match.group(1) == section_id:
+            return match.group(2).strip()
+    raise ValueError(f"no section '{section_id}'")
+
+
+# Edits come back as plain blocks instead of JSON, so HTML inside them cannot break parsing:
+#   === add after=cta id=signup ===
+#   <section>...</section>
+#   === remove id=footer ===
+EDIT_HEADER = re.compile(r"^=== *(add|replace|remove)\b(.*?)===[ \t]*$", re.M)
+# key=value, where the value may be an echoed placeholder like <existing cta>
+EDIT_ATTR = re.compile(r"(\w+)=(<[^>]*>|\S+)")
+
+EDIT_FORMAT = (
+    "Reply with edit blocks only, in this exact format (no JSON, no code fences):\n"
+    "=== add after=<section id, start or end> id=<new short id> ===\n<the new section HTML>\n"
+    "=== replace id=<existing id> ===\n<the full new HTML for that section>\n"
+    "=== remove id=<existing id> ===\n"
+    "Use Tailwind classes. Do not write the <!-- section --> markers yourself."
+)
+
+
+def parse_edits(reply):
+    """Turn edit blocks into a list of edit dicts."""
+    headers = list(EDIT_HEADER.finditer(reply))
+    if not headers:
+        raise ValueError("no edit blocks in the reply")
+    edits = []
+    for i, header in enumerate(headers):
+        edit = {"action": header.group(1)}
+        edit.update(EDIT_ATTR.findall(header.group(2)))
+        body_end = headers[i + 1].start() if i + 1 < len(headers) else len(reply)
+        edit["html"] = reply[header.end() : body_end].strip()
+        edits.append(edit)
+    return edits
+
+
 def clean_id(value):
     """Models sometimes echo placeholder text, e.g. '<existing cta>' or 'section:cta'."""
     value = re.sub(r"[<>]|\bexisting\b|\bsection:?", "", str(value)).strip().lower()
