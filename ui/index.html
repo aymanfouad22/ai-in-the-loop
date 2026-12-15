@@ -32,7 +32,7 @@
   video, #frame { width: 100%; border-radius: 8px; background: var(--soft); display: block; }
   #frame { max-height: 220px; object-fit: contain; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  input[type=text], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+  input[type=text], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
          border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
   textarea { resize: vertical; min-height: 54px; }
   button { padding: 8px 12px; border: 0; border-radius: 999px; background: var(--accent);
@@ -81,7 +81,16 @@
       <label class="check"><input type="checkbox" id="use-memory" checked> Use memory</label>
       <label class="check"><input type="checkbox" id="rebuild"> Start a new page</label>
     </div>
-    <label class="check"><input type="checkbox" id="auto"> Auto-capture every 5 s</label>
+    <h2>Gate</h2>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="auto"> Watch the camera</label>
+      <select id="level" title="How much must change, and how long it must stay still, before the agent runs">
+        <option value="low">Low filter: 0.5% change, 1 s still</option>
+        <option value="medium" selected>Medium filter: 1.5% change, 1.5 s still</option>
+        <option value="high">High filter: 4% change, 2.5 s still</option>
+      </select>
+    </div>
+    <div id="gate-status" class="muted">Gate off.</div>
     <h2>Last frame</h2>
     <img id="frame" alt="Last captured frame">
   </section>
@@ -169,8 +178,33 @@ $("capture").onclick = () => {
   canvas.getContext("2d").drawImage(video, 0, 0);
   canvas.toBlob(sendFrame, "image/jpeg", 0.9);
 };
-// v2: send a frame on a fixed interval while the camera runs.
-setInterval(() => { if ($("auto").checked && $("camera").srcObject && !busy) $("capture").click(); }, 5000);
+// v3: the gate. Small frames stream to the server about every 0.7 s; the server compares
+// pixels and runs the agent only on a significant change that has stopped moving.
+let gatePending = false;
+const GATE_TEXT = { idle: "nothing new", changing: "something is moving…", settling: "change seen, waiting for it to stay still…",
+                    fire: "sent to the agent", "waiting for agent": "change seen, agent busy: will send when free" };
+setInterval(() => {
+  const video = $("camera");
+  if (!$("auto").checked || !video.srcObject || gatePending || !video.videoWidth) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = 960; canvas.height = Math.round(960 * video.videoHeight / video.videoWidth);
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  gatePending = true;
+  canvas.toBlob(async (blob) => {
+    const form = new FormData();
+    form.append("image", blob, "frame.jpg");
+    form.append("level", $("level").value);
+    form.append("goal", $("goal").value);
+    form.append("use_memory", $("use-memory").checked);
+    try {
+      const r = await fetch("/gate/frame", { method: "POST", body: form }).then((res) => res.json());
+      $("gate-status").textContent = `${GATE_TEXT[r.state] || r.state || r.detail} · change ${((r.change || 0) * 100).toFixed(1)}% · motion ${((r.motion || 0) * 100).toFixed(1)}%`;
+      if (r.fire) poll();
+    } catch { $("gate-status").textContent = "Gate: server not reachable."; }
+    gatePending = false;
+  }, "image/jpeg", 0.85);
+}, 700);
+$("auto").onchange = () => { if (!$("auto").checked) $("gate-status").textContent = "Gate off."; else fetch("/gate/reset", { method: "POST" }); };
 $("upload").onchange =(event) => { if (event.target.files[0]) sendFrame(event.target.files[0]); event.target.value = ""; };
 
 // --- instructions ------------------------------------------------------------------------

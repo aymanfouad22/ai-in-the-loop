@@ -18,6 +18,8 @@ DESCRIBE_RULES = (
     "Shapes that touch or sit right next to each other form ONE element: describe them "
     "together, e.g. 'box with an arrow on its left and right sides', 'box with an X through "
     "it', 'circle with three lines inside'. Call triangles or arrowheads 'arrows'.\n"
+    "A thick red rectangle, if present, is a marker added by the system around what changed; "
+    "it is NOT part of the drawing, never describe it as an element.\n"
     'Return {"surface": "<what the drawing is on, e.g. white paper, whiteboard>", '
     '"elements": [{"shape": "<literal description>", "position": "<where, e.g. top-left>", '
     '"text": "<any handwritten words, or empty>"}]}'

@@ -19,6 +19,7 @@ from PIL import Image
 from pydantic import BaseModel
 
 from app import memory, pipeline
+from app.gate import LEVELS, Gate, highlight
 from app.memory import ROOT
 from app.scenes import SCENES
 
@@ -113,25 +114,70 @@ def state():
     return JSONResponse(snapshot)
 
 
-@app.post("/frame")
-async def frame(image: UploadFile = File(...), goal: str = Form(""), rebuild: bool = Form(False),
-                use_memory: bool = Form(True)):
+async def read_image(image):
+    """Read an upload with a size limit and check it really is an image (S6)."""
     data = await image.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "image too large (10 MB max)")
     try:
         picture = Image.open(io.BytesIO(data))
         picture.verify()  # rejects anything that is not a real image
-        picture = Image.open(io.BytesIO(data)).convert("RGB")
+        return Image.open(io.BytesIO(data)).convert("RGB")
     except Exception:
         raise HTTPException(400, "not a valid image")
+
+
+def save_capture(picture):
     CAPTURES.mkdir(exist_ok=True)
     path = CAPTURES / f"{int(time.time())}-{uuid.uuid4().hex[:8]}.jpg"  # our name, never theirs
     picture.save(path, "JPEG", quality=90)
+    return path
+
+
+@app.post("/frame")
+async def frame(image: UploadFile = File(...), goal: str = Form(""), rebuild: bool = Form(False),
+                use_memory: bool = Form(True)):
+    """Manual capture or upload: always goes to the agent."""
+    path = save_capture(await read_image(image))
     return start_job(
         "turning the frame into output",
         lambda: pipeline.run(path, goal=goal.strip() or None, use_memory=use_memory, rebuild=rebuild),
     )
+
+
+gate = Gate()
+_gate_lock = threading.Lock()
+
+
+@app.post("/gate/frame")
+async def gate_frame(image: UploadFile = File(...), level: str = Form("medium"), goal: str = Form(""),
+                     use_memory: bool = Form(True)):
+    """Live camera frames. The gate decides; only a settled, significant change reaches the agent."""
+    if level not in LEVELS:
+        raise HTTPException(400, f"level must be one of {list(LEVELS)}")
+    picture = await read_image(image)
+    with _gate_lock:
+        result = gate.check(picture, level)
+        if not result["fire"]:
+            return result
+        with _status_lock:
+            agent_busy = status["busy"]
+        if agent_busy:  # keep the reference, so this change fires as soon as the agent is free
+            return {**result, "state": "waiting for agent", "fire": False}
+        path = save_capture(highlight(picture, result["box"]))
+        start_job(
+            f"gate saw a change ({result['change']:.1%})",
+            lambda: pipeline.run(path, goal=goal.strip() or None, use_memory=use_memory),
+        )
+        gate.accept(picture)
+        return result
+
+
+@app.post("/gate/reset")
+def gate_reset():
+    with _gate_lock:
+        gate.reset()
+    return {"reset": True}
 
 
 @app.post("/say")
