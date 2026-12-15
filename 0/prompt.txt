@@ -1,0 +1,51 @@
+<task-notification>
+<task-id>bt0jvb1c5</task-id>
+<tool-use-id>toolu_017nxyyzzWRmwegNqe7mapCq</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/bt0jvb1c5.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the sketch with and without memory and compare pages" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+are you doing live changes to the image or making a new one
+
+---
+
+would you think that just editing the file for the recent changes is faster
+
+---
+
+<task-notification>
+<task-id>b1xm1arib</task-id>
+<tool-use-id>toolu_01GnmGvT7GGjpWQYiL4g9iuR</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/b1xm1arib.output</output-file>
+<status>completed</status>
+<summary>Background command "Rerun the with/without memory comparison after fixes" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+where chaniging to better models so dont mind it and make live edit
+
+---
+
+and where are you storing doodles
+
+---
+
+im looking at it and im sating nothing liek the actual website built ?
+
+---
+
+we need to incorprate memroy and give that context to the model
+
+---
+
+<task-notification>
+<task-id>bo54ib3i2</task-id>
+<tool-use-id>toolu_01CqmqDAGu5C1fxtBFDivcEz</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/bo54ib3i2.output</output-file>
+<status>completed</status>
+<summary>Background command "Build from frame 1, then live-edit with frame 2" completed (exit code 0)</summary>
+</task-notification>
