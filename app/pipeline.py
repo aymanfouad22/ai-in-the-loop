@@ -37,10 +37,8 @@ DESCRIBE_RULES = (
 )
 
 SECTION_RULES = (
-    "Wrap every part of the page (navigation, hero, carousel, text, buttons, footer...) in "
-    "markers exactly like <!-- section:carousel --> ... <!-- /section:carousel -->, with short "
-    "lowercase ids. Nothing visible may sit outside a section. A game, tool or app is ONE "
-    "section (e.g. <!-- section:game -->) with all drawn parts inside it."
+    "- Wrap each part in <!-- section:id --> ... <!-- /section:id --> (short lowercase ids). "
+    "A game, tool or app is ONE section."
 )
 
 
@@ -183,24 +181,25 @@ def pick_scene(seen, memories, goal):
 
 def rules_text(memories):
     if not memories:
-        return "No memory is available; use your best guess for what each shape means."
+        return "Memory: nothing relevant."
     return (
-        "What memory knows about this user (their own conventions and brand). These override "
-        "your defaults: interpret every shape with the user's meaning and style the page with "
-        "the user's brand.\n"
+        "Memory (this user's own shape meanings and brand; they override your defaults):\n"
         + "\n\n".join(f"[from {m['dataset']}]\n{m['text']}" for m in memories)
     )
 
 
 def goal_text(goal):
-    """The goal first (it outranks the scene's default instructions), then the story so far."""
-    text = ""
-    if goal:
-        text += (f"The user's goal, in their words. It comes first and outranks the default "
-                 f"instructions above: {goal}\nIf it asks for something other than a plain web "
-                 "page (for example a game, a tool or an app), build that as a working single "
-                 "HTML file, and use the drawn elements as its parts.\n\n")
-    return text + story_text()
+    """The goal, then the story so far."""
+    return (f"Goal: {goal}\n\n" if goal else "") + story_text()
+
+
+def elements_text(seen):
+    items = seen.get("elements", [])
+    if not items:
+        return "On the paper: nothing new.\n\n"
+    return "On the paper, top to bottom:\n" + "\n".join(
+        f"- {e['shape']} ({e['position']})" + (f", text: '{e['text']}'" if e.get("text") else "")
+        for e in items) + "\n\n"
 
 
 def step(seen, instruction):
@@ -229,8 +228,8 @@ def build(config, seen, memories, goal, instruction=None):
     """Generate the whole output file for this scene."""
     asked = f"The user also asked, for this update: {instruction}\n\n" if instruction else ""
     reply = vision.ask(
-        f"{config['goal']}\n{SECTION_RULES}\n\n{goal_text(goal)}{asked}The sketch, described literally: "
-        f"{json.dumps(seen)}\n\n{rules_text(memories)}\n\nReply with only the complete HTML document.",
+        f"{goal_text(goal)}{asked}{elements_text(seen)}{rules_text(memories)}\n\n"
+        f"{config['goal']}\n{SECTION_RULES}\n\nReply with only the complete HTML document.",
         max_tokens=6000,
     )
     html = reply[reply.find("<") : reply.rfind(">") + 1]  # drop any code fences around it
