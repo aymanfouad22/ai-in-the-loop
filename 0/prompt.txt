@@ -1,0 +1,33 @@
+okey m gonna need this to be session based with history and logs for each session check which db is most suitable so like i can start a new session and define a goal i have my camera on the right as known and then my screen recordings then i can just define a goal on the top and through the mcp layer the model can reason on which source it should be using to gather context and be able to work with to produce n output
+
+---
+
+<task-notification>
+<task-id>byv2beqiu</task-id>
+<tool-use-id>toolu_018jQE1onJeGRnYuoJGfq8gR</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/byv2beqiu.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for agent run, then print session log" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+the project should only start after a goal is defined then u can start the camera if its input is needed
+
+---
+
+wher would u create new session
+
+---
+
+why is th enew seession grayed out
+
+---
+
+<task-notification>
+<task-id>bty3ps8be</task-id>
+<tool-use-id>toolu_01RwnXvyeCi83EkkC6NUXvmS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/bty3ps8be.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for Run test and print its steps" completed (exit code 0)</summary>
+</task-notification>
