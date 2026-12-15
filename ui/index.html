@@ -94,7 +94,10 @@
     <div id="memories" class="muted">Nothing yet.</div>
     <h2>Teach me</h2>
     <textarea id="teach" placeholder="e.g. a spiral means a newsletter signup form"></textarea>
-    <div class="row"><button id="teach-send">Remember this</button></div>
+    <div class="row">
+      <button id="teach-send">Remember this</button>
+      <button id="correct-send" class="secondary">That was wrong</button>
+    </div>
   </section>
 
   <!-- The output, and a prompt box for every part of it -->
@@ -168,6 +171,7 @@ $("upload").onchange = (event) => { if (event.target.files[0]) sendFrame(event.t
 // --- instructions ------------------------------------------------------------------------
 $("say-send").onclick = () => { if ($("say").value.trim()) { post("/say", { text: $("say").value }); $("say").value = ""; } };
 $("teach-send").onclick = () => { if ($("teach").value.trim()) { post("/teach", { text: $("teach").value }); $("teach").value = ""; } };
+$("correct-send").onclick = () => { if ($("teach").value.trim()) { post("/correct", { text: $("teach").value }); $("teach").value = ""; } };
 
 // --- rendering ---------------------------------------------------------------------------
 function renderSummary(result) {
@@ -228,7 +232,7 @@ async function poll() {
   status.className = state.busy ? "busy" : (state.error ? "error" : "");
   status.textContent = state.busy ? `Working: ${state.job}… ${state.elapsed || 0}s`
     : (state.error || "Idle. Capture a frame, type an instruction, or edit a part.");
-  for (const id of ["capture", "say-send", "teach-send"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
+  for (const id of ["capture", "say-send", "teach-send", "correct-send"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
   if (state.goal && !$("goal").value) $("goal").placeholder = `current goal: ${state.goal}`;
 
   const resultKey = JSON.stringify(state.last);

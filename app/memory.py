@@ -74,11 +74,18 @@ async def recall(question, datasets=None, session_id=None, raw=False, top_k=5):
     return memories
 
 
-async def teach(fact, dataset="vocabulary", session_id=None):
-    """Store a new fact the user taught the agent."""
-    await cognee.remember(fact, dataset_name=dataset, session_id=session_id)
+async def teach(fact, dataset="vocabulary"):
+    """Store a new fact the user taught the agent, in the permanent graph.
+
+    Skips Cognee's automatic self-improvement pass so a single sentence is stored quickly.
+    """
+    await cognee.remember(f"Taught by the user: {fact}", dataset_name=dataset,
+                          self_improvement=False)
 
 
-async def improve(dataset="vocabulary", session_ids=None):
-    """Refine the graph from what was learned in these sessions."""
-    return await cognee.improve(dataset, session_ids=session_ids)
+async def correct(what_was_wrong, dataset="vocabulary"):
+    """The user said an output was wrong: store the correction, then let Cognee refine the
+    graph from it (improve), so later answers take the correction into account."""
+    await cognee.remember(f"Correction from the user: {what_was_wrong}", dataset_name=dataset,
+                          self_improvement=False)
+    return await cognee.improve(dataset)

@@ -151,3 +151,12 @@ def teach(body: Instruction):
         return {"mode": "teach", "taught": body.text.strip()}
 
     return start_job("learning", learn)
+
+
+@app.post("/correct")
+def correct(body: Instruction):
+    async def learn_from_correction():
+        await memory.correct(body.text.strip())
+        return {"mode": "correction", "taught": body.text.strip()}
+
+    return start_job("learning from your correction", learn_from_correction)
