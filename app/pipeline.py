@@ -39,7 +39,8 @@ DESCRIBE_RULES = (
 SECTION_RULES = (
     "Wrap every part of the page (navigation, hero, carousel, text, buttons, footer...) in "
     "markers exactly like <!-- section:carousel --> ... <!-- /section:carousel -->, with short "
-    "lowercase ids. Nothing visible may sit outside a section."
+    "lowercase ids. Nothing visible may sit outside a section. A game, tool or app is ONE "
+    "section (e.g. <!-- section:game -->) with all drawn parts inside it."
 )
 
 
@@ -106,6 +107,13 @@ async def run(image_path=None, goal=None, instruction=None, use_memory=True, ses
 
     if not config:
         record.update(output=None, note=f"Scene '{scene}' is not built yet; nothing was generated.")
+    elif editing and len(page.section_ids(config["output"].read_text())) <= 1:
+        # The output is one unit (a game, a tool, an app): stacking new sections under it
+        # would slice it apart, so rebuild the whole unit with every element and the story.
+        record["note"] = "The output is one app, so it was rebuilt with the new elements inside it."
+        build(config, {"surface": seen["surface"], "elements": elements}, memories, goal, instruction)
+        save_state(scene, elements, goal, step(seen, instruction))
+        record["output"] = str(config["output"])
     elif editing:
         try:
             edits = edit(config, seen, memories, goal, instruction)
@@ -217,10 +225,11 @@ def story_text():
     return "What the user has done so far, step by step:\n" + "\n".join(lines) + "\n\n"
 
 
-def build(config, seen, memories, goal):
+def build(config, seen, memories, goal, instruction=None):
     """Generate the whole output file for this scene."""
+    asked = f"The user also asked, for this update: {instruction}\n\n" if instruction else ""
     reply = vision.ask(
-        f"{config['goal']}\n{SECTION_RULES}\n\n{goal_text(goal)}The sketch, described literally: "
+        f"{config['goal']}\n{SECTION_RULES}\n\n{goal_text(goal)}{asked}The sketch, described literally: "
         f"{json.dumps(seen)}\n\n{rules_text(memories)}\n\nReply with only the complete HTML document.",
         max_tokens=6000,
     )
