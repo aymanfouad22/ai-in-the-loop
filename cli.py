@@ -3,7 +3,9 @@
     python cli.py load                 store the sample sources in Cognee
     python cli.py ask "<question>"     recall from memory
     python cli.py teach "<fact>"       teach the agent something new
-    python cli.py run <image> [--no-memory]   turn a photo of your work into output
+    python cli.py run <image> [--no-memory] [--rebuild]
+        turn a photo of your work into output; later frames edit the page instead of
+        rebuilding it (--rebuild forces a fresh build)
 """
 
 import asyncio
@@ -11,7 +13,10 @@ import sys
 
 from app import memory
 
-USAGE = 'Usage: python cli.py load | ask "<question>" | teach "<fact>" | run <image> [--no-memory]'
+USAGE = (
+    'Usage: python cli.py load | ask "<question>" | teach "<fact>" '
+    "| run <image> [--no-memory] [--rebuild]"
+)
 
 
 async def main(args):
@@ -21,11 +26,17 @@ async def main(args):
     if command == "run" and len(args) >= 2:
         from app import pipeline
 
-        record = await pipeline.run(args[1], use_memory="--no-memory" not in args)
-        print(f"Scene: {record['scene']}  ({record['seconds']} s)")
+        record = await pipeline.run(
+            args[1], use_memory="--no-memory" not in args, rebuild="--rebuild" in args
+        )
+        print(f"Scene: {record['scene']}  mode: {record['mode']}  timings (s): {record['timings']}")
         for item in record["memories"]:
             print(f"  memory [{item['dataset']}] {item['text'][:150]}")
-        print(f"Output: {record['output'] or record.get('note')}")
+        for change in record.get("edits", []):
+            print(f"  edit: {change}")
+        if record.get("note"):
+            print(f"  note: {record['note']}")
+        print(f"Output: {record['output']}")
     elif command == "load":
         await memory.load()
         print("Done. Memory is stored on disk; you can quit now.")

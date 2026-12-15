@@ -33,6 +33,7 @@ for name, value in {
     os.environ.setdefault(name, value)
 
 import cognee  # noqa: E402
+from cognee.modules.search.types import SearchType  # noqa: E402
 
 # One dataset per source, so every recalled memory can name where it came from.
 SOURCES = {
@@ -49,11 +50,22 @@ async def load():
         print(f"Loaded {filename} into dataset '{dataset}'")
 
 
-async def recall(question, datasets=None, session_id=None):
-    """Ask memory a question. Returns a list of {"text", "dataset"} dicts."""
+async def recall(question, datasets=None, session_id=None, raw=False, top_k=5):
+    """Ask memory a question. Returns a list of {"text", "dataset"} dicts.
+
+    raw=False: Cognee answers the question from the graph (good for a person reading it).
+    raw=True: the matching passages themselves, with no model in between (good as context
+    for another model: exact wording, nothing lost, and faster).
+    """
     # Without datasets, Cognee routes to a single best-matching dataset; search all sources.
     datasets = datasets or list(SOURCES)
-    results = await cognee.recall(question, datasets=datasets, session_id=session_id)
+    results = await cognee.recall(
+        question,
+        query_type=SearchType.CHUNKS if raw else None,
+        datasets=datasets,
+        session_id=session_id,
+        top_k=top_k,
+    )
     memories = []
     for result in results:
         text = getattr(result, "text", None) or getattr(result, "answer", None) or str(result)
