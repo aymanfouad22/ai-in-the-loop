@@ -1,0 +1,13 @@
+are jeyframes beign sent cuz i see nothing
+
+---
+
+no but the agent isnt producing naything
+
+---
+
+send repsonse to higher models
+
+---
+
+let's just use my own claude sdk
