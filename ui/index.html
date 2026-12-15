@@ -94,7 +94,7 @@
     <video id="screen" autoplay playsinline muted hidden></video>
     <div class="row">
       <button id="start-camera" class="secondary">Start camera</button>
-      <button id="capture" disabled>Capture</button>
+      <button id="capture" disabled class="secondary" title="Send this frame now, skipping the gate">Capture now</button>
       <button id="share-screen" class="secondary">Share screen</button>
       <label class="secondary"><input type="file" id="upload" accept="image/*" hidden>
         <span class="muted" style="cursor:pointer;text-decoration:underline">or upload a photo</span></label>
@@ -105,7 +105,7 @@
     </div>
     <h2>Gate</h2>
     <div class="row">
-      <label class="check"><input type="checkbox" id="auto"> Watch live sources</label>
+      <label class="check"><input type="checkbox" id="auto"> Watch live sources (agent runs on its own)</label>
       <select id="level" title="How much must change, and how long it must stay still, before the agent runs">
         <option value="low">Low filter: 0.5% change, 1 s still</option>
         <option value="medium" selected>Medium filter: 1.5% change, 1.5 s still</option>
@@ -181,6 +181,7 @@ $("start-camera").onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960 } });
     $("camera").srcObject = stream;
+    $("auto").checked = true;  // watching starts with the source; Capture stays as a manual override
     $("capture").disabled = false;
   } catch (error) {
     alert("Camera not available: " + error.message);
@@ -238,6 +239,7 @@ $("share-screen").onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
     $("screen").srcObject = stream; $("screen").hidden = false;
+    $("auto").checked = true;
     stream.getVideoTracks()[0].onended = () => { $("screen").srcObject = null; $("screen").hidden = true; };
   } catch (error) { alert("Screen sharing not available: " + error.message); }
 };
