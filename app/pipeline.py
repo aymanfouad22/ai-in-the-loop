@@ -12,6 +12,17 @@ from app import memory, page, vision
 from app.scenes import OUT_DIR, SCENES
 
 STATE_FILE = OUT_DIR / "state.json"  # what has been built so far
+WORK_DIR = OUT_DIR
+
+
+def use_workspace(directory):
+    """Point state and outputs at one session's folder (the server runs one job at a time)."""
+    global WORK_DIR, STATE_FILE
+    WORK_DIR = directory
+    STATE_FILE = directory / "state.json"
+    for name, config in SCENES.items():
+        if config:
+            config["output"] = directory / name / "index.html"
 
 DESCRIBE_RULES = (
     "Describe it literally. Do NOT interpret what the shapes mean.\n"
@@ -273,6 +284,6 @@ def save_state(scene, elements, goal):
 
 
 def finish(record):
-    OUT_DIR.mkdir(exist_ok=True)
-    (OUT_DIR / "last_run.json").write_text(json.dumps(record, indent=2))
+    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    (WORK_DIR / "last_run.json").write_text(json.dumps(record, indent=2))
     return record

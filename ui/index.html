@@ -24,13 +24,17 @@
   header h1 { font-size: 18px; margin: 0; }
   header span { color: var(--muted); }
   main { display: grid; grid-template-columns: 320px 360px 1fr; gap: 14px; padding: 0 20px 20px;
-         height: calc(100vh - 56px); }
+         height: calc(100vh - 112px); }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } }
   section.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
                  padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
   h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; }
   video, #frame { width: 100%; border-radius: 8px; background: var(--soft); display: block; }
   #frame { max-height: 220px; object-fit: contain; }
+  video[hidden] { display: none; }
+  body.no-session main { opacity: .45; pointer-events: none; }
+  #start-hint { margin: -6px 20px 12px; color: var(--muted); }
+  body:not(.no-session) #start-hint { display: none; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   input[type=text], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
          border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
@@ -56,41 +60,60 @@
   .preview { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; gap: 12px; min-height: 0; }
   iframe { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   .muted { color: var(--muted); }
+  .sessionbar { display: grid; grid-template-columns: 220px 1fr auto auto auto; gap: 8px; align-items: center;
+                margin: 0 20px 14px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #goal { font-size: 16px; font-weight: 600; }
+  .log { display: grid; gap: 4px; font-size: 12px; }
+  .log div { border-left: 3px solid var(--line); padding: 2px 8px; }
+  .log .tool { border-color: var(--accent); }
+  .log .gate { border-color: var(--good); }
+  .log .error { border-color: var(--bad); color: var(--bad); }
+  .log time { color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
-<body>
+<body class="no-session">
 <header>
   <h1>AI in the Loop</h1>
   <span>It watches your work and remembers how you work.</span>
 </header>
+<div class="sessionbar">
+  <select id="session" title="Past sessions: open one to see its output and log"></select>
+  <input type="text" id="goal" placeholder="What do you want to make? e.g. a landing page for our winter blend">
+  <button id="new-session">New session</button>
+  <button id="save-goal" class="secondary" title="Change the goal of this session">Update goal</button>
+  <button id="run" title="Let the agent look at the live sources and work toward the goal now">Run agent</button>
+</div>
+<p id="start-hint">Start by writing your goal above and pressing <b>New session</b> (or open a past session).
+  Then turn on the camera or share your screen if the agent needs to see your work.</p>
 
 <main>
   <!-- Input: what the agent sees and what you want -->
   <section class="pane">
     <h2>See</h2>
     <video id="camera" autoplay playsinline muted></video>
+    <video id="screen" autoplay playsinline muted hidden></video>
     <div class="row">
       <button id="start-camera" class="secondary">Start camera</button>
       <button id="capture" disabled>Capture</button>
+      <button id="share-screen" class="secondary">Share screen</button>
       <label class="secondary"><input type="file" id="upload" accept="image/*" hidden>
         <span class="muted" style="cursor:pointer;text-decoration:underline">or upload a photo</span></label>
     </div>
-    <h2>Goal</h2>
-    <input type="text" id="goal" placeholder="e.g. landing page for our winter blend">
     <div class="row">
       <label class="check"><input type="checkbox" id="use-memory" checked> Use memory</label>
       <label class="check"><input type="checkbox" id="rebuild"> Start a new page</label>
     </div>
     <h2>Gate</h2>
     <div class="row">
-      <label class="check"><input type="checkbox" id="auto"> Watch the camera</label>
+      <label class="check"><input type="checkbox" id="auto"> Watch live sources</label>
       <select id="level" title="How much must change, and how long it must stay still, before the agent runs">
         <option value="low">Low filter: 0.5% change, 1 s still</option>
         <option value="medium" selected>Medium filter: 1.5% change, 1.5 s still</option>
         <option value="high">High filter: 4% change, 2.5 s still</option>
       </select>
     </div>
-    <div id="gate-status" class="muted">Gate off.</div>
+    <div id="gate-status-camera" class="muted">Camera: off.</div>
+    <div id="gate-status-screen" class="muted">Screen: off.</div>
     <h2>Last frame</h2>
     <img id="frame" alt="Last captured frame">
   </section>
@@ -110,6 +133,8 @@
     </div>
     <h2>What I've learned from you</h2>
     <div id="learned" class="muted">Nothing yet.</div>
+    <h2>Session log</h2>
+    <div id="log" class="log muted">No session yet.</div>
   </section>
 
   <!-- The output, and a prompt box for every part of it -->
@@ -178,33 +203,91 @@ $("capture").onclick = () => {
   canvas.getContext("2d").drawImage(video, 0, 0);
   canvas.toBlob(sendFrame, "image/jpeg", 0.9);
 };
-// v3: the gate. Small frames stream to the server about every 0.7 s; the server compares
-// pixels and runs the agent only on a significant change that has stopped moving.
-let gatePending = false;
+// The gate: small frames from each live source stream to the server about every 0.7 s; the
+// server compares pixels per source and wakes the agent only on a significant settled change.
+const gatePending = { camera: false, screen: false };
 const GATE_TEXT = { idle: "nothing new", changing: "something is moving…", settling: "change seen, waiting for it to stay still…",
                     fire: "sent to the agent", "waiting for agent": "change seen, agent busy: will send when free" };
-setInterval(() => {
-  const video = $("camera");
-  if (!$("auto").checked || !video.srcObject || gatePending || !video.videoWidth) return;
+function gateTick(source) {
+  const video = $(source), status = $("gate-status-" + source);
+  if (!video.srcObject) { status.textContent = `${source}: off.`; return; }
+  if (!$("auto").checked) { status.textContent = `${source}: live, gate off.`; return; }
+  if (gatePending[source] || !video.videoWidth) return;
   const canvas = document.createElement("canvas");
   canvas.width = 960; canvas.height = Math.round(960 * video.videoHeight / video.videoWidth);
   canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-  gatePending = true;
+  gatePending[source] = true;
   canvas.toBlob(async (blob) => {
     const form = new FormData();
     form.append("image", blob, "frame.jpg");
+    form.append("source", source);
     form.append("level", $("level").value);
-    form.append("goal", $("goal").value);
     form.append("use_memory", $("use-memory").checked);
     try {
       const r = await fetch("/gate/frame", { method: "POST", body: form }).then((res) => res.json());
-      $("gate-status").textContent = `${GATE_TEXT[r.state] || r.state || r.detail} · change ${((r.change || 0) * 100).toFixed(1)}% · motion ${((r.motion || 0) * 100).toFixed(1)}%`;
+      status.textContent = `${source}: ${GATE_TEXT[r.state] || r.state || r.detail} · change ${((r.change || 0) * 100).toFixed(1)}% · motion ${((r.motion || 0) * 100).toFixed(1)}%`;
       if (r.fire) poll();
-    } catch { $("gate-status").textContent = "Gate: server not reachable."; }
-    gatePending = false;
+    } catch { status.textContent = `${source}: server not reachable.`; }
+    gatePending[source] = false;
   }, "image/jpeg", 0.85);
-}, 700);
-$("auto").onchange = () => { if (!$("auto").checked) $("gate-status").textContent = "Gate off."; else fetch("/gate/reset", { method: "POST" }); };
+}
+setInterval(() => { gateTick("camera"); gateTick("screen"); }, 700);
+$("auto").onchange = () => fetch("/gate/reset", { method: "POST" });
+
+$("share-screen").onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    $("screen").srcObject = stream; $("screen").hidden = false;
+    stream.getVideoTracks()[0].onended = () => { $("screen").srcObject = null; $("screen").hidden = true; };
+  } catch (error) { alert("Screen sharing not available: " + error.message); }
+};
+
+// --- sessions ------------------------------------------------------------------------------
+let currentSession = null, lastLogKey = null;
+async function loadSessions() {
+  const data = await fetch("/sessions").then((r) => r.json());
+  currentSession = data.current;
+  const select = $("session");
+  select.replaceChildren(...(data.sessions.length ? [] : [el("option", { value: "" }, "No sessions yet")]),
+    ...(data.sessions.length && !data.current ? [el("option", { value: "" }, "Open a past session…")] : []),
+    ...data.sessions.map((x) => { const o = el("option", { value: x.id }, `${x.id} · ${x.goal.slice(0, 40)}`); if (x.id === data.current) o.selected = true; return o; }));
+  const current = data.sessions.find((x) => x.id === data.current);
+  $("goal").value = current ? current.goal : "";
+  document.body.classList.toggle("no-session", !current);
+  for (const id of ["run", "save-goal"]) $(id).hidden = !current;
+  lastResult = null; lastLogKey = null;
+  poll();
+}
+$("new-session").onclick = async () => {
+  if (!$("goal").value.trim()) { alert("Write the goal for the new session first."); return; }
+  await post("/sessions", { goal: $("goal").value });
+  await fetch("/gate/reset", { method: "POST" });
+  loadSessions();
+};
+$("save-goal").onclick = () => post("/sessions/goal", { goal: $("goal").value });
+$("session").onchange = async () => {
+  if (!$("session").value) return; await post(`/sessions/${encodeURIComponent($("session").value)}/open`, {}); loadSessions(); };
+$("run").onclick = () => post("/run", {});
+
+async function loadLog() {
+  if (!currentSession) return;
+  const events = await fetch(`/sessions/${encodeURIComponent(currentSession)}/events`).then((r) => r.json()).catch(() => null);
+  if (!events) return;
+  const key = events.length + ":" + (events.at(-1) || {}).id;
+  if (key === lastLogKey) return;
+  lastLogKey = key;
+  const log = $("log");
+  log.classList.remove("muted");
+  log.replaceChildren(...events.slice().reverse().map((e) => {
+    const d = e.detail || {};
+    const kind = e.kind.startsWith("tool") ? "tool" : e.kind === "gate fired" ? "gate" : e.kind === "error" ? "error" : "";
+    const text = d.thought ? `${e.kind}${e.source ? " (" + e.source + ")" : ""}: ${d.thought}`
+      : `${e.kind}${e.source ? " (" + e.source + ")" : ""}${d.goal ? ": " + d.goal : ""}${d.change ? " " + (d.change * 100).toFixed(1) + "%" : ""}${d.text ? ": " + d.text : ""}${d.error ? ": " + d.error : ""}${d.note ? " · " + d.note : ""}`;
+    const row = el("div", { class: kind });
+    row.append(el("time", {}, new Date(e.time * 1000).toLocaleTimeString()), document.createTextNode(text));
+    return row;
+  }));
+}
 $("upload").onchange =(event) => { if (event.target.files[0]) sendFrame(event.target.files[0]); event.target.value = ""; };
 
 // --- instructions ------------------------------------------------------------------------
@@ -289,8 +372,8 @@ async function poll() {
   status.className = state.busy ? "busy" : (state.error ? "error" : "");
   status.textContent = state.busy ? `Working: ${state.job}… ${state.elapsed || 0}s`
     : (state.error || "Idle. Capture a frame, type an instruction, or edit a part.");
-  for (const id of ["capture", "say-send", "teach-send", "correct-send"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
-  if (state.goal && !$("goal").value) $("goal").placeholder = `current goal: ${state.goal}`;
+  for (const id of ["capture", "say-send", "teach-send", "correct-send", "run", "new-session"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
+  loadLog();
 
   const resultKey = JSON.stringify(state.last);
   if (resultKey !== lastResult) {
@@ -303,7 +386,7 @@ async function poll() {
   }
 }
 
-poll();
+loadSessions();
 setInterval(poll, 1500);
 </script>
 </body>

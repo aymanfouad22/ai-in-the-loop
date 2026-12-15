@@ -60,8 +60,8 @@ def ask(prompt, image_path=None, model=None, max_tokens=2000):
                 raise RuntimeError(f"model call failed: {error.reason}")
 
 
-def ask_json(prompt, image_path=None):
+def ask_json(prompt, image_path=None, max_tokens=2000):
     """Like ask(), but the reply must be a JSON object; tolerates code fences around it."""
-    reply = ask(prompt + "\n\nReply with only a JSON object, no other text.", image_path)
+    reply = ask(prompt + "\n\nReply with only a JSON object, no other text.", image_path, max_tokens=max_tokens)
     start, end = reply.find("{"), reply.rfind("}")
     return json.loads(reply[start : end + 1])
