@@ -96,6 +96,11 @@
       <button id="start-camera" class="secondary">Start camera</button>
       <button id="capture" disabled class="secondary" title="Send this frame now, skipping the gate">Capture now</button>
       <button id="share-screen" class="secondary">Share screen</button>
+      <select id="orientation" title="Turn the camera image so the paper reads the right way up" style="width:auto">
+        <option value="normal">Camera: normal</option>
+        <option value="flip">Camera: upside down</option>
+        <option value="mirror">Camera: mirrored</option>
+      </select>
       <label class="secondary"><input type="file" id="upload" accept="image/*" hidden>
         <span class="muted" style="cursor:pointer;text-decoration:underline">or upload a photo</span></label>
     </div>
@@ -176,6 +181,24 @@ async function post(url, body, isForm = false) {
   poll();
 }
 
+// --- camera orientation: the preview and every frame sent are turned the same way -----------
+const ORIENT = { normal: [1, 1], flip: [-1, -1], mirror: [-1, 1] };  // [scaleX, scaleY]
+function drawOriented(canvas, video, source) {
+  const ctx = canvas.getContext("2d");
+  const [sx, sy] = source === "camera" ? ORIENT[$("orientation").value] : [1, 1];
+  ctx.setTransform(sx, 0, 0, sy, sx < 0 ? canvas.width : 0, sy < 0 ? canvas.height : 0);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+}
+function applyOrientation() {
+  const [sx, sy] = ORIENT[$("orientation").value];
+  $("camera").style.transform = `scale(${sx}, ${sy})`;
+  localStorage.setItem("ail-orientation", $("orientation").value);
+  fetch("/gate/reset", { method: "POST" });  // the picture changed on purpose: new baseline
+}
+$("orientation").value = localStorage.getItem("ail-orientation") || "normal";
+$("orientation").onchange = applyOrientation;
+$("camera").style.transform = `scale(${ORIENT[$("orientation").value].join(", ")})`;
+
 // --- camera and upload -------------------------------------------------------------------
 $("start-camera").onclick = async () => {
   try {
@@ -201,7 +224,7 @@ function sendFrame(blob) {
 $("capture").onclick = () => {
   const video = $("camera"), canvas = document.createElement("canvas");
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-  canvas.getContext("2d").drawImage(video, 0, 0);
+  drawOriented(canvas, video, "camera");
   canvas.toBlob(sendFrame, "image/jpeg", 0.9);
 };
 // The gate: small frames from each live source stream to the server about every 0.7 s; the
@@ -216,7 +239,7 @@ function gateTick(source) {
   if (gatePending[source] || !video.videoWidth) return;
   const canvas = document.createElement("canvas");
   canvas.width = 960; canvas.height = Math.round(960 * video.videoHeight / video.videoWidth);
-  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  drawOriented(canvas, video, source);
   gatePending[source] = true;
   canvas.toBlob(async (blob) => {
     const form = new FormData();
