@@ -32,13 +32,19 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "cognee" },
+    { name = "fastapi" },
     { name = "python-dotenv" },
+    { name = "python-multipart" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cognee", specifier = ">=1.6.13" },
+    { name = "fastapi", specifier = ">=0.168.1" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "python-multipart", specifier = ">=0.0.34" },
+    { name = "uvicorn", specifier = ">=0.57.0" },
 ]
 
 [[package]]

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI in the Loop</title>
+<style>
+  :root {
+    --bg: #f6f4f0; --panel: #ffffff; --ink: #1f1d1a; --muted: #6f6a62; --line: #e4dfd6;
+    --accent: #3b2416; --accent-ink: #ffffff; --soft: #f1ece4; --good: #2f7a4b; --bad: #b3261e;
+    --tag-vocabulary: #e7eefc; --tag-brand: #fbefdc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161513; --panel: #1f1d1a; --ink: #eeeae4; --muted: #a39d94; --line: #34312c;
+      --accent: #e3a857; --accent-ink: #1f1d1a; --soft: #2a2723; --good: #6cc48f; --bad: #f08a82;
+      --tag-vocabulary: #24314d; --tag-brand: #4a3820;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { color: var(--muted); }
+  main { display: grid; grid-template-columns: 320px 360px 1fr; gap: 14px; padding: 0 20px 20px;
+         height: calc(100vh - 56px); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } }
+  section.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+                 padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; }
+  video, #frame { width: 100%; border-radius: 8px; background: var(--soft); display: block; }
+  #frame { max-height: 220px; object-fit: contain; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=text], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+         border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { resize: vertical; min-height: 54px; }
+  button { padding: 8px 12px; border: 0; border-radius: 999px; background: var(--accent);
+           color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: var(--soft); color: var(--ink); }
+  button:disabled { opacity: .5; cursor: wait; }
+  label.check { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  #status { padding: 8px 10px; border-radius: 8px; background: var(--soft); }
+  #status.busy { outline: 2px solid var(--accent); }
+  #status.error { color: var(--bad); }
+  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .memory { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .memory .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px;
+                 border-radius: 999px; margin-bottom: 4px; }
+  .memory pre { white-space: pre-wrap; margin: 0; font: 12px/1.4 ui-monospace, Menlo, monospace;
+                max-height: 140px; overflow: auto; }
+  .tag.vocabulary { background: var(--tag-vocabulary); }
+  .tag.brand { background: var(--tag-brand); }
+  .preview { display: grid; grid-template-rows: minmax(320px, 1fr) auto; gap: 12px; min-height: 0; }
+  iframe { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .object { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
+  .object b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .object small { color: var(--muted); }
+  .muted { color: var(--muted); }
+  #objects { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI in the Loop</h1>
+  <span>It watches your work and remembers how you work.</span>
+</header>
+
+<main>
+  <!-- Input: what the agent sees and what you want -->
+  <section class="pane">
+    <h2>See</h2>
+    <video id="camera" autoplay playsinline muted></video>
+    <div class="row">
+      <button id="start-camera" class="secondary">Start camera</button>
+      <button id="capture" disabled>Capture</button>
+      <label class="secondary"><input type="file" id="upload" accept="image/*" hidden>
+        <span class="muted" style="cursor:pointer;text-decoration:underline">or upload a photo</span></label>
+    </div>
+    <h2>Goal</h2>
+    <input type="text" id="goal" placeholder="e.g. landing page for our winter blend">
+    <div class="row">
+      <label class="check"><input type="checkbox" id="use-memory" checked> Use memory</label>
+      <label class="check"><input type="checkbox" id="rebuild"> Start a new page</label>
+    </div>
+    <h2>Last frame</h2>
+    <img id="frame" alt="Last captured frame">
+  </section>
+
+  <!-- What the agent did and why -->
+  <section class="pane">
+    <h2>Agent</h2>
+    <div id="status">Idle</div>
+    <dl class="kv" id="summary"></dl>
+    <h2>Memory used for this output</h2>
+    <div id="memories" class="muted">Nothing yet.</div>
+    <h2>Teach me</h2>
+    <textarea id="teach" placeholder="e.g. a spiral means a newsletter signup form"></textarea>
+    <div class="row"><button id="teach-send">Remember this</button></div>
+  </section>
+
+  <!-- The output, and a prompt box for every part of it -->
+  <section class="pane preview">
+    <iframe id="preview" sandbox="allow-scripts" src="/output" title="Generated output"></iframe>
+    <div style="display:grid;gap:10px">
+      <h2>Change the whole page</h2>
+      <div class="row" style="flex-wrap:nowrap">
+        <input type="text" id="say" placeholder="e.g. add a FAQ at the bottom">
+        <button id="say-send">Send</button>
+      </div>
+      <h2>Change one part</h2>
+      <div id="objects" class="muted">Nothing built yet.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let lastResult = null;
+let busy = false;
+
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;  // never innerHTML with data
+  return node;
+}
+
+async function post(url, body, isForm = false) {
+  const response = await fetch(url, isForm ? { method: "POST", body }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    alert(detail.detail || `Request failed (${response.status})`);
+  }
+  poll();
+}
+
+// --- camera and upload -------------------------------------------------------------------
+$("start-camera").onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960 } });
+    $("camera").srcObject = stream;
+    $("capture").disabled = false;
+  } catch (error) {
+    alert("Camera not available: " + error.message);
+  }
+};
+
+function sendFrame(blob) {
+  const form = new FormData();
+  form.append("image", blob, "frame.jpg");
+  form.append("goal", $("goal").value);
+  form.append("rebuild", $("rebuild").checked);
+  form.append("use_memory", $("use-memory").checked);
+  $("rebuild").checked = false;
+  post("/frame", form, true);
+}
+
+$("capture").onclick = () => {
+  const video = $("camera"), canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  canvas.toBlob(sendFrame, "image/jpeg", 0.9);
+};
+$("upload").onchange = (event) => { if (event.target.files[0]) sendFrame(event.target.files[0]); event.target.value = ""; };
+
+// --- instructions ------------------------------------------------------------------------
+$("say-send").onclick = () => { if ($("say").value.trim()) { post("/say", { text: $("say").value }); $("say").value = ""; } };
+$("teach-send").onclick = () => { if ($("teach").value.trim()) { post("/teach", { text: $("teach").value }); $("teach").value = ""; } };
+
+// --- rendering ---------------------------------------------------------------------------
+function renderSummary(result) {
+  const summary = $("summary");
+  summary.replaceChildren();
+  if (!result) return;
+  const rows = [
+    ["mode", result.mode], ["scene", result.scene], ["goal", result.goal],
+    ["part", result.object], ["taught", result.taught],
+    ["new", result.seen && result.seen.elements.map((e) => e.shape).join("; ")],
+    ["edits", result.edits && result.edits.map((e) => `${e.action} ${e.id}${e.after ? " after " + e.after : ""}`).join(", ")],
+    ["note", result.note],
+    ["time", result.timings && Object.entries(result.timings).map(([k, v]) => `${k} ${v}s`).join(" · ")],
+  ];
+  for (const [key, value] of rows) {
+    if (!value) continue;
+    summary.append(el("dt", {}, key), el("dd", {}, value));
+  }
+}
+
+function renderMemories(result) {
+  const box = $("memories");
+  box.replaceChildren();
+  const memories = (result && result.memories) || [];
+  if (!memories.length) { box.className = "muted"; box.textContent = result ? "No memory used for this output." : "Nothing yet."; return; }
+  box.className = "";
+  for (const m of memories) {
+    const card = el("div", { class: "memory" });
+    card.append(el("span", { class: `tag ${m.dataset}` }, `from ${m.dataset}`), el("pre", {}, m.text));
+    box.append(card);
+  }
+}
+
+function renderObjects(objects) {
+  const box = $("objects");
+  box.replaceChildren();
+  if (!objects.length) { box.className = "muted"; box.textContent = "Nothing built yet."; return; }
+  box.className = "";
+  for (const object of objects) {
+    const card = el("div", { class: "object" });
+    const input = el("input", { type: "text", placeholder: `Change ${object.id}…` });
+    const button = el("button", {}, "Apply");
+    button.onclick = () => { if (input.value.trim()) post("/edit", { id: object.id, text: input.value }); };
+    input.onkeydown = (e) => { if (e.key === "Enter") button.click(); };
+    const row = el("div", { class: "row", style: "flex-wrap:nowrap" });
+    row.append(input, button);
+    card.append(el("b", {}, object.id), el("small", {}, object.summary.slice(0, 90)), row);
+    box.append(card);
+  }
+}
+
+async function poll() {
+  const state = await fetch("/state").then((r) => r.json()).catch(() => null);
+  if (!state) return;
+  busy = state.busy;
+  const status = $("status");
+  status.className = state.busy ? "busy" : (state.error ? "error" : "");
+  status.textContent = state.busy ? `Working: ${state.job}… ${state.elapsed || 0}s`
+    : (state.error || "Idle. Capture a frame, type an instruction, or edit a part.");
+  for (const id of ["capture", "say-send", "teach-send"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
+  if (state.goal && !$("goal").value) $("goal").placeholder = `current goal: ${state.goal}`;
+
+  const resultKey = JSON.stringify(state.last);
+  if (resultKey !== lastResult) {
+    lastResult = resultKey;
+    renderSummary(state.last);
+    renderMemories(state.last);
+    $("preview").src = "/output?t=" + Date.now();
+    $("frame").src = "/frame/latest?t=" + Date.now();
+  }
+  const objectsKey = JSON.stringify(state.objects);  // redraw only on change, keeps your typing
+  if (objectsKey !== lastObjects) { lastObjects = objectsKey; renderObjects(state.objects); }
+}
+let lastObjects = null;
+
+poll();
+setInterval(poll, 1500);
+</script>
+</body>
+</html>

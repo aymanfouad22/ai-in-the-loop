@@ -52,7 +52,7 @@ async def main(args):
                 use_memory="--no-memory" not in args, rebuild="--rebuild" in args,
             )
         else:
-            record = await pipeline.run(None, goal=text)
+            record = await pipeline.run(None, instruction=text)
         print(f"Scene: {record['scene']}  mode: {record['mode']}  timings (s): {record['timings']}")
         if record.get("goal"):
             print(f"  goal: {record['goal']}")

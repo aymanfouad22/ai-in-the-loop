@@ -30,11 +30,13 @@ SECTION_RULES = (
 )
 
 
-async def run(image_path=None, goal=None, use_memory=True, session_id=None, rebuild=False):
-    """Process one frame and/or a written instruction.
+async def run(image_path=None, goal=None, instruction=None, use_memory=True, session_id=None,
+              rebuild=False):
+    """Process one frame, or a written instruction for the current page.
 
     image_path: a photo of the work (None = text-only instruction on the current page).
-    goal: what the user wants, in words. It is saved, so later frames keep working toward it.
+    goal: what the user wants overall. It is saved, so later frames keep working toward it.
+    instruction: a one-off change in words ("add a FAQ"); used once, never saved as the goal.
     Returns a record of what was seen, recalled, decided and written.
     """
     timings = {}
@@ -50,7 +52,7 @@ async def run(image_path=None, goal=None, use_memory=True, session_id=None, rebu
     config = SCENES.get(state.get("scene"))
     editing = bool(not rebuild and config and config["output"].exists())
     instruction_only = image_path is None
-    if instruction_only and not (editing and goal):
+    if instruction_only and not (editing and instruction):
         raise ValueError("A text-only instruction needs an existing page and an instruction.")
 
     if instruction_only:
@@ -66,13 +68,15 @@ async def run(image_path=None, goal=None, use_memory=True, session_id=None, rebu
     lap("describe")
 
     mode = "instruction" if instruction_only else ("edit" if editing else "build")
-    record = {"image": str(image_path) if image_path else None, "goal": goal, "mode": mode, "seen": seen}
+    record = {"image": str(image_path) if image_path else None, "goal": goal,
+              "instruction": instruction, "mode": mode, "seen": seen}
     if mode == "edit" and not seen["elements"] and goal == state.get("goal"):
         record.update(scene=state["scene"], memories=[], output=str(config["output"]),
                       note="Nothing new in this frame.", timings=timings)
         return finish(record)
 
-    memories = await recall(seen, goal, session_id) if use_memory else []
+    wish = " ".join(part for part in (goal, instruction) if part)
+    memories = await recall(seen, wish, session_id) if use_memory else []
     lap("recall")
 
     scene = state["scene"] if editing else pick_scene(seen, memories, goal)
@@ -85,7 +89,7 @@ async def run(image_path=None, goal=None, use_memory=True, session_id=None, rebu
         record.update(output=None, note=f"Scene '{scene}' is not built yet; nothing was generated.")
     elif editing:
         try:
-            edits = edit(config, seen, memories, goal, instruction_only)
+            edits = edit(config, seen, memories, goal, instruction)
             record["edits"] = [{k: v for k, v in e.items() if k != "html"} for e in edits]
         except (ValueError, KeyError, json.JSONDecodeError) as error:
             record["note"] = f"Edit did not fit ({error}); rebuilt the page instead."
@@ -177,11 +181,11 @@ def build(config, seen, memories, goal):
     config["output"].write_text(html)
 
 
-def edit(config, seen, memories, goal, instruction_only=False):
+def edit(config, seen, memories, goal, instruction=None):
     """Ask for small section edits and apply them to the existing page."""
     current = config["output"].read_text()
-    if instruction_only:
-        what = "The user wrote an instruction (no new drawing). Change the page to follow it."
+    if instruction and not seen["elements"]:
+        what = f"The user wrote this instruction (no new drawing). Change the page to follow it: {instruction}"
         scope = ('Use "replace" with an existing id to change a section, "add" for new ones and '
                  '"remove" to delete one. Change only what the instruction asks for.')
     else:
