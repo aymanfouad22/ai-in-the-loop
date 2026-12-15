@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "anthropic>=2.21.0",
+    "claude-agent-sdk>=0.2.195",
     "cognee>=1.6.13",
     "fastapi>=0.168.1",
     "python-dotenv>=1.2.4",

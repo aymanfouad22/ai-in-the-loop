@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import os
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -69,8 +70,60 @@ def _ask_claude(prompt, image_path, max_tokens):
     return "".join(block.text for block in response.content if block.type == "text")
 
 
+# Default backend: the Claude Agent SDK, which runs on the user's own Claude Code sign-in
+# (no API key). AI_BACKEND=aisa switches back to the free AIsa model.
+AI_BACKEND = os.environ.get("AI_BACKEND", "claude-sdk")
+SDK_MODEL = os.environ.get("CLAUDE_SDK_MODEL")  # None = the account's default model
+
+
+def _ask_claude_sdk(prompt, image_path, max_tokens):
+    import asyncio
+    import concurrent.futures
+    import tempfile
+
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock, query
+
+    if image_path:  # a small copy the Read tool can open
+        from PIL import Image
+
+        small = Path(tempfile.gettempdir()) / f"ail-{os.getpid()}-{abs(hash(str(image_path)))}.jpg"
+        image = Image.open(image_path)
+        image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+        image.convert("RGB").save(small, "JPEG", quality=85)
+        prompt = (f"First use the Read tool to look at the image {small}. It is the image this task "
+                  f"is about.\n\n{prompt}\n\nAfter looking, reply with only the requested output.")
+    options = ClaudeAgentOptions(
+        tools=["Read"] if image_path else [],
+        allowed_tools=["Read"] if image_path else [],
+        setting_sources=[],  # no project settings, hooks or CLAUDE.md
+        max_turns=3,
+        model=SDK_MODEL,
+        effort="low" if max_tokens <= 2000 else "medium",
+        cwd=tempfile.gettempdir(),
+        system_prompt="You are the model behind a design tool. Follow the task exactly and reply "
+                      "with only the requested output (JSON or HTML or text), no commentary.",
+    )
+
+    async def run():
+        texts, result = [], None
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                texts.extend(b.text for b in message.content if isinstance(b, TextBlock))
+            elif isinstance(message, ResultMessage):
+                if message.is_error:
+                    raise RuntimeError(f"Claude Agent SDK error: {message.result}")
+                result = message.result
+        return result or (texts[-1] if texts else "")
+
+    # Our callers are synchronous but may already be inside an event loop: run in a thread.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, run()).result()
+
+
 def ask(prompt, image_path=None, model=None, max_tokens=2000):
     """Send a prompt (and optionally one image) to the model, return its text reply."""
+    if AI_BACKEND == "claude-sdk" and not model:
+        return _ask_claude_sdk(prompt, image_path, max_tokens)
     if USE_CLAUDE and not model:
         return _ask_claude(prompt, image_path, max_tokens)
     content = [{"type": "text", "text": prompt}]
