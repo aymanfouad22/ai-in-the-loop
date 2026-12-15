@@ -1,0 +1,15 @@
+try this newe api key for aisa
+
+---
+
+i have 51$
+
+---
+
+<task-notification>
+<task-id>bkcij7ssr</task-id>
+<tool-use-id>toolu_01WTtxdxu3nF1CKveonZSuNV</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/bkcij7ssr.output</output-file>
+<status>completed</status>
+<summary>Background command "Clear empty Cognee databases and load the sources" completed (exit code 0)</summary>
+</task-notification>
