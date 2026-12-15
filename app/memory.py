@@ -10,9 +10,26 @@ DATA_DIR = ROOT / "data"
 
 # Settings must be in the environment before cognee is imported.
 load_dotenv(ROOT / ".env")
-# Keep Cognee's databases in the project (gitignored), not inside .venv.
-os.environ.setdefault("SYSTEM_ROOT_DIRECTORY", str(ROOT / ".cognee_system"))
-os.environ.setdefault("DATA_ROOT_DIRECTORY", str(ROOT / ".data_storage"))
+AISA_URL = "https://api.aisa.one/v1"
+AISA_KEY = os.environ.get("AISA_API_TOKEN", "")
+
+# Cognee's LLM and embeddings both go through AIsa (set both, or Cognee falls back to OpenAI).
+# gpt-4o-mini builds the graph: cheap, fast, and reliable with structured output.
+for name, value in {
+    "LLM_PROVIDER": "custom",
+    "LLM_MODEL": "openai/gpt-4o-mini",
+    "LLM_ENDPOINT": AISA_URL,
+    "LLM_API_KEY": AISA_KEY,
+    "EMBEDDING_PROVIDER": "openai_compatible",
+    "EMBEDDING_MODEL": "text-embedding-3-small",
+    "EMBEDDING_ENDPOINT": AISA_URL,
+    "EMBEDDING_API_KEY": AISA_KEY,
+    "EMBEDDING_DIMENSIONS": "1536",
+    # Keep Cognee's databases in the project (gitignored), not inside .venv.
+    "SYSTEM_ROOT_DIRECTORY": str(ROOT / ".cognee_system"),
+    "DATA_ROOT_DIRECTORY": str(ROOT / ".data_storage"),
+}.items():
+    os.environ.setdefault(name, value)
 
 import cognee  # noqa: E402
 
