@@ -83,6 +83,37 @@ async def teach(fact, dataset="vocabulary"):
                           self_improvement=False)
 
 
+LEARNED_PREFIXES = ("Taught by the user:", "Correction from the user:")
+
+
+async def learned(dataset="vocabulary"):
+    """Everything the user taught or corrected, newest first: [{"id", "text"}]."""
+    sets = await cognee.datasets.list_datasets()
+    match = next((s for s in sets if s.name == dataset), None)
+    if not match:
+        return []
+    storage = Path(os.environ["DATA_ROOT_DIRECTORY"]).resolve()
+    items = []
+    for row in await cognee.datasets.list_data(match.id):
+        path = Path(str(row.raw_data_location).removeprefix("file://")).resolve()
+        if storage not in path.parents or not path.exists():  # only read Cognee's own storage
+            continue
+        text = path.read_text(errors="replace").strip()
+        if text.startswith(LEARNED_PREFIXES):
+            items.append({"id": str(row.id), "text": text})
+    return items
+
+
+async def forget(item_id, dataset="vocabulary"):
+    """Delete one taught or corrected fact from memory (Cognee forget)."""
+    known = {item["id"] for item in await learned(dataset)}
+    if item_id not in known:  # only facts the user taught can be forgotten here
+        raise ValueError("unknown item")
+    import uuid
+
+    return await cognee.forget(data_id=uuid.UUID(item_id), dataset=dataset)
+
+
 async def correct(what_was_wrong, dataset="vocabulary"):
     """The user said an output was wrong: store the correction, then let Cognee refine the
     graph from it (improve), so later answers take the correction into account."""

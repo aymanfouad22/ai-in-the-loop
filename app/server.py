@@ -153,6 +153,29 @@ def teach(body: Instruction):
     return start_job("learning", learn)
 
 
+@app.get("/learned")
+def learned():
+    """What the user has taught. Runs on the agent's worker thread (Cognee's single owner)."""
+    with _status_lock:
+        if status["busy"]:
+            raise HTTPException(409, "busy")
+    future = _worker.submit(lambda: _loop.run_until_complete(memory.learned()))
+    return future.result(timeout=60)
+
+
+class ForgetRequest(BaseModel):
+    id: str
+
+
+@app.post("/forget")
+def forget(body: ForgetRequest):
+    async def drop():
+        await memory.forget(body.id)
+        return {"mode": "forget", "forgot": body.id}
+
+    return start_job("forgetting", drop)
+
+
 @app.post("/correct")
 def correct(body: Instruction):
     async def learn_from_correction():

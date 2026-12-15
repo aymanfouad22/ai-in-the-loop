@@ -98,6 +98,8 @@
       <button id="teach-send">Remember this</button>
       <button id="correct-send" class="secondary">That was wrong</button>
     </div>
+    <h2>What I've learned from you</h2>
+    <div id="learned" class="muted">Nothing yet.</div>
   </section>
 
   <!-- The output, and a prompt box for every part of it -->
@@ -205,6 +207,24 @@ function renderMemories(result) {
   }
 }
 
+// --- what the agent has learned, with a Forget button per fact ----------------------------
+async function loadLearned() {
+  const response = await fetch("/learned").catch(() => null);
+  if (!response || !response.ok) return;  // busy: try again after the next job
+  const items = await response.json();
+  const box = $("learned");
+  box.replaceChildren();
+  if (!items.length) { box.className = "muted"; box.textContent = "Nothing yet."; return; }
+  box.className = "";
+  for (const item of items) {
+    const card = el("div", { class: "memory row", style: "flex-wrap:nowrap;justify-content:space-between" });
+    const forget = el("button", { class: "secondary" }, "Forget");
+    forget.onclick = () => post("/forget", { id: item.id });
+    card.append(el("span", {}, item.text), forget);
+    box.append(card);
+  }
+}
+
 // --- click-to-edit inside the preview (ui/editor.js runs in there) -----------------------
 let knownParts = [];
 window.addEventListener("message", (event) => {
@@ -242,6 +262,7 @@ async function poll() {
     renderMemories(state.last);
     $("preview").src = "/output?t=" + Date.now();
     $("frame").src = "/frame/latest?t=" + Date.now();
+    if (!state.busy) loadLearned();
   }
 }
 
