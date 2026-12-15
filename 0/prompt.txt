@@ -1,0 +1,19 @@
+wht did you decide for m3
+
+---
+
+<task-notification>
+<task-id>bsz63yo1d</task-id>
+<tool-use-id>toolu_01D1nXgQAvDZZqdxArfc3Bzc</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/bsz63yo1d.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the teach, restart, recall demo through the server" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+but i dont think the spiral is matche in th eoutput
+
+---
+
+what m seeing is in the place of the spiral its just words
