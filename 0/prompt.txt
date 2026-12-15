@@ -1,0 +1,23 @@
+its running right now but based on what context exactly whcih pics ?
+
+---
+
+u said sketch2 okey wehere is the result
+
+---
+
+cool i need you to put additonal field tha tinvokes the agent for written context as well or like a goal prompt
+
+---
+
+<task-notification>
+<task-id>bgsih2dfi</task-id>
+<tool-use-id>toolu_01CtxrxJmKJo1MZ85jFY57ib</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-ayemanfouad-Downloads-sketchmemory/859ccd69-39f3-4c8c-8782-e2d770579c4c/tasks/bgsih2dfi.output</output-file>
+<status>completed</status>
+<summary>Background command "Check syntax, then test a text-only instruction" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+okey gooad one little change is that i need u to make the edit prompt object presice meaning different component should have a box with a prompt request for the agent to know precisely what to chnage it could be a presentation design featue a website bar design/color... or when live image editing... any object produced
