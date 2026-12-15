@@ -60,6 +60,10 @@
   .preview { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; gap: 12px; min-height: 0; }
   iframe { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   .muted { color: var(--muted); }
+  #part-edit { position: fixed; z-index: 10; display: none; gap: 6px; align-items: center; width: 420px;
+               padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+               box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+  #part-edit input { flex: 1; }
   .sessionbar { display: grid; grid-template-columns: 220px 1fr auto auto auto; gap: 8px; align-items: center;
                 margin: 0 20px 14px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   #goal { font-size: 16px; font-weight: 600; }
@@ -158,6 +162,12 @@
     </div>
   </section>
 </main>
+
+<div id="part-edit" role="dialog" aria-label="Change this part">
+  <input type="text" id="part-text">
+  <button id="part-apply">Apply</button>
+  <button id="part-cancel" class="secondary">Cancel</button>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -379,10 +389,36 @@ window.addEventListener("message", (event) => {
     knownParts = data.parts || [];
     sendEditMode();
   }
-  if (data.type === "ail-edit" && knownParts.includes(data.id) && typeof data.text === "string") {
-    post("/edit", { id: data.id, text: data.text });
-  }
+  if (data.type === "ail-pick" && knownParts.includes(data.id)) openPartEdit(data.id, +data.top || 0, +data.left || 0);
 });
+
+// The change box for a picked part sits in this app, above the preview (not inside the page).
+let pickedPart = null;
+function openPartEdit(id, top, left) {
+  pickedPart = id;
+  const frame = $("preview").getBoundingClientRect(), box = $("part-edit");
+  box.style.top = Math.min(Math.max(frame.top + top + 8, frame.top + 8), frame.bottom - 60) + "px";
+  box.style.left = Math.min(Math.max(frame.left + left + 8, frame.left + 8), frame.right - 430) + "px";
+  box.style.display = "flex";
+  $("part-text").value = "";
+  $("part-text").placeholder = `Change ${id}…`;
+  $("part-text").focus();
+}
+function closePartEdit(tellPreview = true) {
+  $("part-edit").style.display = "none";
+  if (tellPreview) $("preview").contentWindow.postMessage({ type: "ail-close" }, "*");
+  pickedPart = null;
+}
+function applyPartEdit() {
+  const text = $("part-text").value.trim();
+  if (!text || !pickedPart) return;
+  post("/edit", { id: pickedPart, text: text.slice(0, 1000) });
+  $("preview").contentWindow.postMessage({ type: "ail-busy", id: pickedPart }, "*");
+  closePartEdit(false);
+}
+$("part-apply").onclick = applyPartEdit;
+$("part-cancel").onclick = () => closePartEdit();
+$("part-text").onkeydown = (e) => { if (e.key === "Enter") applyPartEdit(); if (e.key === "Escape") closePartEdit(); };
 
 function sendEditMode() {
   $("preview").contentWindow.postMessage({ type: "ail-mode", editing: $("edit-mode").checked }, "*");

@@ -81,43 +81,29 @@
     return true;
   }
 
-  function closePopup() { if (popup) { popup.remove(); popup = null; } }
+  // The input box lives in the parent app, not in this page: generated games and apps listen
+  // for keys and clicks on the whole page and would swallow the typing.
+  function closePopup() { popup = null; hoverBox.style.display = "none"; hovered = null; }
 
   function openPopup(part) {
-    closePopup();
     const b = box(part);
     if (!b) return;
-    popup = document.createElement("div");
-    popup.className = "ail-pop";
-    const input = document.createElement("input");
-    input.placeholder = "Change " + part.id + "…";
-    const apply = document.createElement("button");
-    apply.textContent = "Apply";
-    const cancel = document.createElement("button");
-    cancel.textContent = "Cancel";
-    cancel.className = "ail-cancel";
-    popup.append(input, apply, cancel);
-    popup.style.top = Math.max(b.top + 8, scrollY + 8) + "px";
-    popup.style.left = Math.min(b.left + 8, scrollX + innerWidth - 440) + "px";
-    document.body.appendChild(popup);
-    input.focus();
+    popup = part;
+    place(hoverBox, part);
+    hoverLabel.textContent = part.id + " · type your change in the box";
+    hoverBox.style.display = "block";
+    parent.postMessage({ type: "ail-pick", id: part.id, top: b.top - scrollY, left: b.left - scrollX }, "*");
+  }
 
-    const send = () => {
-      const text = input.value.trim();
-      if (!text) return;
-      parent.postMessage({ type: "ail-edit", id: part.id, text: text.slice(0, 1000) }, "*");
-      closePopup();
-      const busy = hoverBox.cloneNode(true);
-      busy.classList.add("busy");
-      busy.firstChild.textContent = part.id + " · updating…";
-      busy.style.display = "block";
-      place(busy, part);
-      document.body.appendChild(busy);
-    };
-    apply.onclick = send;
-    cancel.onclick = closePopup;
-    input.onkeydown = (e) => { if (e.key === "Enter") send(); if (e.key === "Escape") closePopup(); };
-    popup.addEventListener("click", (e) => e.stopPropagation(), true);
+  function showBusy(id) {
+    const part = parts.find((p) => p.id === id);
+    if (!part) return;
+    const busy = hoverBox.cloneNode(true);
+    busy.classList.add("busy");
+    busy.firstChild.textContent = id + " · updating…";
+    busy.style.display = "block";
+    place(busy, part);
+    document.body.appendChild(busy);
   }
 
   document.addEventListener("mousemove", (e) => {
@@ -136,7 +122,6 @@
 
   document.addEventListener("click", (e) => {
     if (!editing) return;
-    if (popup && popup.contains(e.target)) return;
     const part = partFor(e.target);
     e.preventDefault();          // in edit mode, clicks pick a part instead of following links
     e.stopPropagation();
@@ -144,9 +129,13 @@
   }, true);
 
   window.addEventListener("message", (e) => {
-    if (e.source !== parent || !e.data || e.data.type !== "ail-mode") return;
-    editing = !!e.data.editing;
-    if (!editing) { hoverBox.style.display = "none"; closePopup(); }
+    if (e.source !== parent || !e.data) return;
+    if (e.data.type === "ail-mode") {
+      editing = !!e.data.editing;
+      if (!editing) closePopup();
+    }
+    if (e.data.type === "ail-close") closePopup();
+    if (e.data.type === "ail-busy") { closePopup(); showBusy(e.data.id); }
   });
 
   parts = findParts();
