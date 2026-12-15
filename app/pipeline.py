@@ -113,11 +113,11 @@ async def run(image_path=None, goal=None, instruction=None, use_memory=True, ses
         except (ValueError, KeyError, json.JSONDecodeError) as error:
             record["note"] = f"Edit did not fit ({error}); rebuilt the page instead."
             build(config, {"surface": seen["surface"], "elements": elements}, memories, goal)
-        save_state(scene, elements, goal)
+        save_state(scene, elements, goal, step(seen, instruction))
         record["output"] = str(config["output"])
     else:
         build(config, seen, memories, goal)
-        save_state(scene, elements, goal)
+        save_state(scene, elements, goal, step(seen, instruction))
         record["output"] = str(config["output"])
     lap("build" if mode == "build" else "edit")
 
@@ -185,7 +185,36 @@ def rules_text(memories):
 
 
 def goal_text(goal):
-    return f"The user's goal, in their words (follow it): {goal}\n\n" if goal else ""
+    """The goal first (it outranks the scene's default instructions), then the story so far."""
+    text = ""
+    if goal:
+        text += (f"The user's goal, in their words. It comes first and outranks the default "
+                 f"instructions above: {goal}\nIf it asks for something other than a plain web "
+                 "page (for example a game, a tool or an app), build that as a working single "
+                 "HTML file, and use the drawn elements as its parts.\n\n")
+    return text + story_text()
+
+
+def step(seen, instruction):
+    new = [f"{e['shape']} ({e['position']})" + (f" with text '{e['text']}'" if e.get("text") else "")
+           for e in seen.get("elements", [])]
+    return {"time": time.strftime("%H:%M:%S"), "new": new, "instruction": instruction}
+
+
+def story_text():
+    """What the user did, step by step, so each run knows where the work is heading."""
+    steps = (load_state() or {}).get("steps", [])
+    if not steps:
+        return ""
+    lines = []
+    for number, s in enumerate(steps, 1):
+        parts = []
+        if s["new"]:
+            parts.append("drew " + "; ".join(s["new"]))
+        if s.get("instruction"):
+            parts.append(f"said: {s['instruction']}")
+        lines.append(f"Step {number}: " + (", and ".join(parts) or "no change"))
+    return "What the user has done so far, step by step:\n" + "\n".join(lines) + "\n\n"
 
 
 def build(config, seen, memories, goal):
@@ -285,8 +314,13 @@ def load_state():
     return json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else None
 
 
-def save_state(scene, elements, goal):
-    STATE_FILE.write_text(json.dumps({"scene": scene, "elements": elements, "goal": goal}, indent=2))
+def save_state(scene, elements, goal, new_step=None):
+    steps = (load_state() or {}).get("steps", [])
+    if new_step:
+        steps = (steps + [new_step])[-20:]
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps({"scene": scene, "elements": elements, "goal": goal,
+                                      "steps": steps}, indent=2))
 
 
 def finish(record):

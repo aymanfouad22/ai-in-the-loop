@@ -98,7 +98,7 @@ def _ask_claude_sdk(prompt, image_path, max_tokens):
         setting_sources=[],  # no project settings, hooks or CLAUDE.md
         max_turns=3,
         model=SDK_MODEL,
-        effort="low" if max_tokens <= 2000 else "medium",
+        effort="medium" if max_tokens >= 6000 else "low",  # only full builds at medium
         cwd=tempfile.gettempdir(),
         system_prompt="You are the model behind a design tool. Follow the task exactly and reply "
                       "with only the requested output (JSON or HTML or text), no commentary.",

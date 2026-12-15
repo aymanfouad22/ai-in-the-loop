@@ -44,6 +44,7 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
             "You are an agent that turns what the user is working on into digital output.\n"
             f"The session goal: {goal}\n"
             f"Why you are running: {f'the gate saw a settled change on the {trigger}' if trigger else 'the user asked you to run'}\n\n"
+            f"{pipeline.story_text()}"
             f"Live sources: {json.dumps(source_summary(sources))}\n\n"
             f"Tools:\n{tool_list()}\n\n"
             f"Steps so far:\n{json.dumps(steps, indent=1) if steps else 'none'}\n\n"
