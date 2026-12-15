@@ -13,25 +13,66 @@ AISA_CHAT_URL = "https://api.aisa.one/v1/chat/completions"
 
 # One place to pick models. qwen3.7-flash needs no paid AIsa balance and can see images;
 # switch to e.g. "claude-opus-5-5" once paid models are unlocked.
-VISION_MODEL = "qwen3.7-flash"
-TEXT_MODEL = "qwen3.7-flash"
+# Free models by default; set AISA_MODEL in .env to a stronger one (e.g. claude-sonnet-5-5)
+# once the AIsa account is topped up (paid models return 402 recharge_required until then).
+VISION_MODEL = os.environ.get("AISA_MODEL", "qwen3.7-flash")
+TEXT_MODEL = os.environ.get("AISA_MODEL", "qwen3.7-flash")
 
 MAX_IMAGE_SIDE = 1600
 
 
-def _image_data_url(path):
-    """Shrink the image so its longest side is at most MAX_IMAGE_SIDE, return a data URL."""
+# Claude (Anthropic SDK) is used when ANTHROPIC_API_KEY is set (or USE_CLAUDE=1 with an
+# `ant auth login` profile); otherwise the free AIsa model above.
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
+USE_CLAUDE = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("USE_CLAUDE"))
+_claude = None
+
+
+def _image_base64(path):
+    """Shrink the image so its longest side is at most MAX_IMAGE_SIDE, return JPEG base64."""
     from PIL import Image
 
     image = Image.open(path)
     image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
     buffer = io.BytesIO()
     image.convert("RGB").save(buffer, format="JPEG", quality=85)
-    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+def _image_data_url(path):
+    return "data:image/jpeg;base64," + _image_base64(path)
+
+
+def _ask_claude(prompt, image_path, max_tokens):
+    global _claude
+    import anthropic
+
+    if _claude is None:
+        _claude = anthropic.Anthropic()  # key from ANTHROPIC_API_KEY or an `ant auth login` profile
+    content = []
+    if image_path:
+        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                    "data": _image_base64(image_path)}})
+    content.append({"type": "text", "text": prompt})
+    response = _claude.beta.messages.create(
+        model=CLAUDE_MODEL,
+        max_tokens=16000,  # room for thinking (always on for this model) plus the answer
+        # Short replies (agent steps, descriptions) at low effort for speed; page builds at medium.
+        output_config={"effort": "low" if max_tokens <= 2000 else "medium"},
+        # If a safety classifier declines, the API retries on a fallback model in the same call.
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        messages=[{"role": "user", "content": content}],
+    )
+    if response.stop_reason == "refusal":
+        raise RuntimeError("Claude declined this request")
+    return "".join(block.text for block in response.content if block.type == "text")
 
 
 def ask(prompt, image_path=None, model=None, max_tokens=2000):
     """Send a prompt (and optionally one image) to the model, return its text reply."""
+    if USE_CLAUDE and not model:
+        return _ask_claude(prompt, image_path, max_tokens)
     content = [{"type": "text", "text": prompt}]
     if image_path:
         content.append({"type": "image_url", "image_url": {"url": _image_data_url(image_path)}})

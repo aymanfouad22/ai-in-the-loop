@@ -92,7 +92,13 @@ async def run(image_path=None, goal=None, instruction=None, use_memory=True, ses
     memories = await recall(seen, wish, session_id) if use_memory else []
     lap("recall")
 
-    scene = state["scene"] if editing else pick_scene(seen, memories, goal)
+    built = [name for name, config in SCENES.items() if config]
+    if editing:
+        scene = state["scene"]
+    elif len(built) == 1:  # only one scene exists so far: no need to ask the model
+        scene = built[0]
+    else:
+        scene = pick_scene(seen, memories, goal)
     lap("scene")
     config = SCENES.get(scene)
     record.update(scene=scene, memories=memories)

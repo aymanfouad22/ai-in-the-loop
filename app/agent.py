@@ -13,11 +13,10 @@ from app import memory, pipeline, sessions, vision
 MAX_STEPS = 5
 
 TOOLS = [
-    {"name": "list_sources", "description": "Which sources are live (camera, screen...), when each "
-     "last changed and how much. Start here.", "input_schema": {}},
     {"name": "look", "description": "Describe what one source shows right now (a vision call, "
-     "about 20 s). Use it to decide which source fits the goal, or to read context (text, a "
-     "reference design) from a second source.", "input_schema": {"source": "camera | screen | upload"}},
+     "about 30 s). Only for a source you will NOT build from, to read context (text, a "
+     "reference design) from it. Never look at the source you build from: build_from looks "
+     "at it itself.", "input_schema": {"source": "camera | screen | upload"}},
     {"name": "recall", "description": "Ask the user's long-term memory (Cognee: their sketch "
      "vocabulary, brand, past corrections).", "input_schema": {"question": "text"}},
     {"name": "history", "description": "The last events of this session (what was already "
@@ -45,12 +44,13 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
             "You are an agent that turns what the user is working on into digital output.\n"
             f"The session goal: {goal}\n"
             f"Why you are running: {f'the gate saw a settled change on the {trigger}' if trigger else 'the user asked you to run'}\n\n"
+            f"Live sources: {json.dumps(source_summary(sources))}\n\n"
             f"Tools:\n{tool_list()}\n\n"
             f"Steps so far:\n{json.dumps(steps, indent=1) if steps else 'none'}\n\n"
             "Pick the source that serves the goal (e.g. a paper sketch on the camera for a "
-            "website; a screen showing a reference or a document for context). If more than one "
-            "source is live, look at the other ones too before building: they may hold content "
-            "(text, prices, references) to pass in notes. Do not look at a source twice. "
+            "website; a screen showing a reference or a document for context). If another "
+            "source is live, you may look at it once for content (text, prices, references) to "
+            "pass in notes; then call build_from. Keep it short: every step costs time. "
             "Reply with JSON only: "
             '{"thought": "<one sentence>", "tool": "<name>", "args": {...}}'
         )
@@ -79,11 +79,6 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
 
 async def call_tool(tool, args, session_id, goal, sources, use_memory):
     source = args.get("source")
-    if tool == "list_sources":
-        now = time.time()
-        return {name: {"seconds since frame": round(now - s["updated"]),
-                       "seconds since last change": round(now - s["changed"]) if s.get("changed") else None,
-                       "last change": f"{s.get('change', 0):.1%}"} for name, s in sources.items()} or "no live sources"
     if tool in ("look", "build_from") and source not in sources:
         return f"error: no source named '{source}'. Live sources: {list(sources) or 'none'}"
     if tool == "look":
@@ -106,6 +101,12 @@ async def call_tool(tool, args, session_id, goal, sources, use_memory):
         return record
     if tool == "finish":
         return {"mode": "none", "note": args.get("reason", "nothing to do")}
+
+
+def source_summary(sources):
+    now = time.time()
+    return {name: {"seconds since last change": round(now - s["changed"]) if s.get("changed") else None,
+                   "last change": f"{s.get('change', 0):.1%}"} for name, s in sources.items()}
 
 
 def default_source(sources, trigger):
