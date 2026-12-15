@@ -14,17 +14,18 @@ AISA_URL = "https://api.aisa.one/v1"
 AISA_KEY = os.environ.get("AISA_API_TOKEN", "")
 
 # Cognee's LLM and embeddings both go through AIsa (set both, or Cognee falls back to OpenAI).
-# gpt-4o-mini builds the graph: cheap, fast, and reliable with structured output.
+# These two models need no paid AIsa balance. Changing the embedding model later means
+# deleting .cognee_system/ and .data_storage/ and loading again (the dimensions change).
 for name, value in {
     "LLM_PROVIDER": "custom",
-    "LLM_MODEL": "openai/gpt-4o-mini",
+    "LLM_MODEL": "openai/qwen3.7-flash",
     "LLM_ENDPOINT": AISA_URL,
     "LLM_API_KEY": AISA_KEY,
     "EMBEDDING_PROVIDER": "openai_compatible",
-    "EMBEDDING_MODEL": "text-embedding-3-small",
+    "EMBEDDING_MODEL": "jina-embeddings-v5-text-small",
     "EMBEDDING_ENDPOINT": AISA_URL,
     "EMBEDDING_API_KEY": AISA_KEY,
-    "EMBEDDING_DIMENSIONS": "1536",
+    "EMBEDDING_DIMENSIONS": "1024",
     # Keep Cognee's databases in the project (gitignored), not inside .venv.
     "SYSTEM_ROOT_DIRECTORY": str(ROOT / ".cognee_system"),
     "DATA_ROOT_DIRECTORY": str(ROOT / ".data_storage"),
