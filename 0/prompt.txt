@@ -1,0 +1,121 @@
+my idea is to basically be make an agent harness to use camera captures and computer screenshots with context of a goal to be able to compliment a work or put whathever physical mechanical into digital like for example i could be teaching something in the board he can make slides for me or i could be writing a website layout in a paper and he makes it on time im thinking it should screenchot or capture mechanism that feeds the model visual context with an mcp layer of tools giving to the model for bash and some limited network access with python deps and ui that shows input and output
+
+---
+
+think of diff examples ths could be used on
+
+---
+
+how about live photo editing where you would say can you take off the mug out of my hand
+
+---
+
+so calude prolly has to send the image to another model
+
+---
+
+https://docs.google.com/document/d/REDACTED/edit?usp=drivesdk check if the project can align with these critereas
+
+---
+
+what does entire and cognee do
+
+---
+
+okey understood can you move this context into vs code session with new porject opened
+
+---
+
+context should be moved to this session as well
+
+---
+
+can the gate be the one to invoke the agent when a change is highlighted
+
+---
+
+send this to the vs
+
+---
+
+okey before we do anything let's sketch some milestones for the project progress be careful and use your context of waht i told u as in the doc and the repo tool
+
+---
+
+i want the scope of this project to be reactive with multiple action scenes not just doodling is this possible with what we got
+
+---
+
+alright write a comprehensive milestone md lisitng evry little things that needs to be done think carefully
+
+---
+
+lets m1
+
+---
+
+i meant m0
+
+---
+
+HMM tryna think of a name how about AI-forecast-harness
+
+---
+
+i also have model library api and cloud deployement api so we can use this meaning it also can edit images
+
+---
+
+i think Aisa and luxor
+
+---
+
+nono luxor.ai
+
+---
+
+so are we able to run image models tthrogu a dedicated api given to the main llm and can we deploy our agent with the ui to run globslly
+
+---
+
+okey is m0 done i did the login auth
+
+---
+
+wait need to think of a name
+
+---
+
+how about AI-in-the-loop
+
+---
+
+okey repo created
+
+---
+
+okey done
+
+---
+
+how do you add entire
+
+---
+
+done
+
+---
+
+which folder
+
+---
+
+can you move this context tot he claude session in vs there
+
+---
+
+okey th new file is opened on vs
+
+---
+
+you do the work now start with m1 if m0 is done
