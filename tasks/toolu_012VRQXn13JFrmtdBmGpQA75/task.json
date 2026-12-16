@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_012VRQXn13JFrmtdBmGpQA75",
+  "agent_id": "a95b8676b149ac55b",
+  "subagent_type": "web-fetch",
+  "task_description": "Cognee API and provider config",
+  "started_at": "2026-12-15T12:10:29.682483-08:00"
+}
