@@ -29,6 +29,16 @@ USE_CLAUDE = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("USE_CLA
 _claude = None
 
 
+
+def _cli(name):
+    """Full path of a CLI, resolved from PATH once and checked, never a bare name (Bandit B607)."""
+    import shutil
+
+    path = shutil.which(name)
+    if not path:
+        raise RuntimeError(f"{name} CLI is not installed")
+    return path
+
 def _image_base64(path):
     """Shrink the image so its longest side is at most MAX_IMAGE_SIDE, return JPEG base64."""
     from PIL import Image
@@ -142,7 +152,7 @@ def _ask_codex(prompt, image_path):
 
     with tempfile.TemporaryDirectory() as folder:
         answer = Path(folder) / "answer.txt"
-        command = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+        command = [_cli("codex"), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
                    "-C", folder, "-o", str(answer)]
         if os.environ.get("CODEX_MODEL"):
             command += ["-m", os.environ["CODEX_MODEL"]]
@@ -165,7 +175,7 @@ def _ask_gemini(prompt, image_path):
         if image_path:
             _small_copy(image_path, folder)
             prompt = "Look at the image @frame.jpg first. It is the image this task is about.\n\n" + prompt
-        command = ["gemini", "-p", prompt + ONLY_OUTPUT, "-o", "text", "--approval-mode", "plan"]
+        command = [_cli("gemini"), "-p", prompt + ONLY_OUTPUT, "-o", "text", "--approval-mode", "plan"]
         if os.environ.get("GEMINI_MODEL"):
             command += ["-m", os.environ["GEMINI_MODEL"]]
         result = subprocess.run(command, capture_output=True, text=True, timeout=600, cwd=folder)  # no shell
