@@ -1,0 +1,150 @@
+# AI in the Loop
+
+**An always-on agent harness for visual work. It watches your work and remembers how you work.**
+
+Point a camera at your desk or share your screen, write a goal ("a landing page for our winter
+blend", "a game from my doodles"), and keep working. The harness decides when something
+meaningful changed, picks the source that serves the goal, and keeps a live, working output in
+sync, shaped by a long-term memory of your own symbols, brand and corrections.
+
+Built for the Agentic AI Hackathon 2.0 (Cognee + Entire) · **Track 2: Persistent Personal Agent**.
+
+## Why
+
+Agents answer requests; real work is continuous and visual. Putting an agent in that loop means
+solving three problems chat interfaces never face:
+
+| Problem | Subsystem |
+|---|---|
+| **When to look**: a live feed is mostly hands, shadows and half-finished strokes | **The gate** (`app/gate.py`) |
+| **What to look at**: layout on paper, copy on screen | **Agent with source tools** (`app/agent.py`) |
+| **Who it is for**: your symbols, brand and corrections, across sessions | **Cognee memory** (`app/memory.py`) |
+
+## Architecture
+
+```
+Camera ─▶ Gate·camera ─┐
+Screen ─▶ Gate·screen ─┼─▶ Job runner ─▶ Agent loop ──▶ Scene pipeline ─▶ Live output
+Upload ────────────────┘   (1 worker,    look · recall      describe new      sandboxed preview
+                            user queue)  history ·          recall            click a part to edit
+                                         generate_image     build / edit
+                                         build_from
+                     Session store (SQLite: sessions, events)   ·   Cognee memory (vocabulary, brand)
+```
+
+**The gate.** Each live source streams a small frame every 0.7 s. Frames are converted to
+grayscale, resized to 160×120 and blurred; a pixel counts as changed above Δ30.
+- *Motion* = difference from the previous frame (is a hand still moving?).
+- *Change* = difference from the last frame the agent saw (is anything new?).
+- It fires only when change ≥ the level's threshold **and** the scene has been still for the
+  settle time: idle → changing → settling → fire.
+- The changed region is boxed in red on the frame, so the model attends to the delta.
+- While the agent is busy the reference is held, so the change fires as soon as it is free.
+
+| Level | Change | Still for | For |
+|---|---|---|---|
+| Low | 0.5% | 1.0 s | small detail |
+| Medium | 1.5% | 1.5 s | normal sketching |
+| High | 4% | 2.5 s | whiteboards, shaky cameras |
+
+**The agent.** It is given the goal, the session's story so far and the live sources, then calls
+MCP-style tools (name, description, input schema): `look(source)`, `recall(question)`,
+`history()`, `generate_image(prompt)`, `build_from(source, notes)`, `finish(reason)`. It is
+bounded to 7 steps, with a safe default, and every thought and call is logged and shown live.
+
+Real trace, with a sketch on the camera and notes on the screen:
+`look(screen)` → `look(camera)` → `build_from(camera, notes: "Hero headline is 'Winter Blend is here', price is '$18 per bag'")`.
+
+**Incremental output.**
+- Outputs are wrapped in `<!-- section:id -->` markers. Later frames describe only what is new,
+  and the model returns small `add / replace / remove` blocks that are applied deterministically.
+- Clicking a part sends only that part to the model.
+- A game, tool or app stays one unit and is rebuilt whole, instead of being sliced into sections.
+- Edits and instructions queue while the agent is busy.
+
+**Memory (Cognee).**
+- Datasets: `vocabulary` (your sketch symbols) and `brand` (colours, type, voice).
+- Recall returns raw passages, one query per dataset in parallel: about 1 s, against about 23 s
+  with an LLM-written answer on our first model.
+- **Teach** ("a spiral means a newsletter signup") stores a fact used on the next frame;
+  **correct** stores it and runs `improve`; **forget** deletes one taught fact by id.
+- The UI shows which memories shaped each output.
+- Sessions add short-term memory: an ordered story of what you drew and said.
+
+## Entire: the decision history
+
+Every commit carries the Entire checkpoint of the agent session that produced it. The clearest
+decision is the move from fixed-interval capture (v2, commit `2aa7aaf`) to the gate (v3,
+commit `7e21f77`, checkpoint `01M9XYW8JTSFXQ6Z0M6VPRZ8PC`). v2 ran the agent on every frame,
+mid-stroke, with runs queuing behind each other; the v2 commit message records those observations.
+
+## Run it
+
+```bash
+uv sync
+cp .env.example .env            # add AISA_API_TOKEN (memory embeddings, free image model)
+.venv/bin/python cli.py load    # load the brand and vocabulary into Cognee (once)
+.venv/bin/python -m uvicorn app.server:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000:
+1. Write a goal and press **New session**.
+2. Open **Sources** and start the camera or share a screen.
+3. Keep working.
+
+- **Models:** vision, the agent and builds use the **Claude Agent SDK** on your own Claude Code
+  sign-in (no API key); `AI_BACKEND=aisa` switches to the AIsa gateway.
+- **Images:** AIsa `flux-dev` (text-to-image).
+- **One Cognee owner:** don't run `cli.py` while the server is running, because Cognee's graph
+  database allows one process at a time.
+
+## Measured
+
+| Step | Time |
+|---|---|
+| Read a frame (Claude Agent SDK) | ~5 s (17–75 s on the free model we started with) |
+| Memory recall | ~1 s |
+| Generate an image | ~5 s |
+| Build a page or app | 27–42 s |
+| Gate check | every 0.7 s per source |
+
+## Security
+
+- The server binds to `127.0.0.1` only.
+- Uploads are size-limited and verified with Pillow, and saved under our own names.
+- The preview is a sandboxed iframe (`allow-scripts`, no same-origin) and talks to the app over
+  checked `postMessage`.
+- The UI renders data with `textContent` only.
+- One manifest (`pyproject.toml` + `uv.lock`).
+- No secrets in prompts or logs.
+
+## Status and next
+
+**Works today:**
+- paper sketch → website or interactive app;
+- camera + screen fused into one output;
+- teach, correct and forget;
+- sessions with full logs;
+- generated images.
+
+**Next:**
+- whiteboard → slides;
+- photo editing (needs an image-edit model; the free tier is text-to-image only);
+- screen → OS actions;
+- exposing the tool layer as a real MCP server.
+
+## Layout
+
+```
+app/gate.py      pixel-difference gate, levels, change box
+app/agent.py     tool loop: look, recall, history, generate_image, build_from
+app/pipeline.py  describe → recall → build / section edits, session story
+app/page.py      section markers and the edit protocol
+app/memory.py    the only module that talks to Cognee
+app/sessions.py  SQLite sessions and event log
+app/vision.py    model calls (Claude Agent SDK, AIsa fallback)
+app/images.py    image generation
+app/server.py    FastAPI app, job runner and queue, sources
+ui/              studio UI and the click-to-edit script injected into previews
+data/            sample brand guide and sketch vocabulary (fictional)
+```
