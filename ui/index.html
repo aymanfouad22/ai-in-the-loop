@@ -6,160 +6,199 @@
 <title>AI in the Loop</title>
 <style>
   :root {
-    --bg: #f6f4f0; --panel: #ffffff; --ink: #1f1d1a; --muted: #6f6a62; --line: #e4dfd6;
-    --accent: #3b2416; --accent-ink: #ffffff; --soft: #f1ece4; --good: #2f7a4b; --bad: #b3261e;
-    --tag-vocabulary: #e7eefc; --tag-brand: #fbefdc;
+    --bg: #fbfaf8; --panel: #ffffff; --ink: #18171c; --muted: #75717c; --line: rgba(24,23,28,.08);
+    --soft: #f4f2ef; --accent: #18171c; --accent-ink: #fff; --good: #1f9d55; --bad: #d64545;
+    --glow: radial-gradient(1200px 420px at 15% -10%, rgba(255,128,92,.28), transparent 60%),
+            radial-gradient(900px 380px at 85% -15%, rgba(168,110,255,.24), transparent 60%),
+            radial-gradient(800px 300px at 50% -20%, rgba(255,92,170,.18), transparent 60%);
+    --brand: linear-gradient(135deg, #ff7a45 0%, #ff4f9a 50%, #8f6bff 100%);
+    --tag-vocabulary: #eef2ff; --tag-brand: #fff4e5; --radius: 16px;
+    --shadow: 0 1px 2px rgba(24,23,28,.04), 0 8px 30px rgba(24,23,28,.06);
   }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161513; --panel: #1f1d1a; --ink: #eeeae4; --muted: #a39d94; --line: #34312c;
-      --accent: #e3a857; --accent-ink: #1f1d1a; --soft: #2a2723; --good: #6cc48f; --bad: #f08a82;
-      --tag-vocabulary: #24314d; --tag-brand: #4a3820;
-    }
+    :root { --bg: #0f0e12; --panel: #17161b; --ink: #f1eff4; --muted: #9c98a6; --line: rgba(255,255,255,.08);
+            --soft: #201f25; --accent: #f1eff4; --accent-ink: #17161b; --tag-vocabulary: #252a45; --tag-brand: #3d3020;
+            --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 30px rgba(0,0,0,.35); }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
-  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; }
-  header h1 { font-size: 18px; margin: 0; }
-  header span { color: var(--muted); }
-  main { display: grid; grid-template-columns: 320px 360px 1fr; gap: 14px; padding: 0 20px 20px;
-         height: calc(100vh - 112px); }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } }
-  section.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-                 padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; }
-  video, #frame { width: 100%; border-radius: 8px; background: var(--soft); display: block; }
-  #frame { max-height: 220px; object-fit: contain; }
-  video[hidden] { display: none; }
-  body.no-session main { opacity: .45; pointer-events: none; }
-  #start-hint { margin: -6px 20px 12px; color: var(--muted); }
-  body:not(.no-session) #start-hint { display: none; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  input[type=text], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
-         border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
-  textarea { resize: vertical; min-height: 54px; }
-  button { padding: 8px 12px; border: 0; border-radius: 999px; background: var(--accent);
-           color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--glow), var(--bg); background-attachment: fixed; color: var(--ink);
+         font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  button { padding: 8px 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+           font: inherit; font-weight: 600; cursor: pointer; transition: transform .08s, opacity .15s, box-shadow .15s; white-space: nowrap; }
+  button:hover { box-shadow: 0 4px 14px rgba(24,23,28,.15); }
+  button:active { transform: scale(.97); }
   button.secondary { background: var(--soft); color: var(--ink); }
-  button:disabled { opacity: .5; cursor: wait; }
-  label.check { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  #status { padding: 8px 10px; border-radius: 8px; background: var(--soft); }
-  #status.busy { outline: 2px solid var(--accent); }
+  button.brand { background: var(--brand); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; box-shadow: none; }
+  input[type=text], textarea, select { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px;
+         background: var(--panel); color: var(--ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input[type=text]:focus, textarea:focus, select:focus { border-color: #ff7a8a; box-shadow: 0 0 0 3px rgba(255,122,138,.18); }
+  textarea { resize: vertical; min-height: 60px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 0; font-weight: 600; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  label.check { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
+
+  /* top bar */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 12px 18px; }
+  .logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; margin-right: 6px; white-space: nowrap; }
+  .logo i { width: 22px; height: 22px; border-radius: 7px; background: var(--brand); display: inline-block; box-shadow: 0 4px 14px rgba(255,79,154,.35); }
+  #session { width: 190px; flex: none; border-radius: 999px; }
+  #goal { flex: 1; border-radius: 999px; font-weight: 600; padding: 10px 16px; background: color-mix(in srgb, var(--panel) 85%, transparent); }
+  #start-hint { margin: -2px 18px 10px; color: var(--muted); font-size: 13px; }
+  body:not(.no-session) #start-hint { display: none; }
+  body.no-session .studio { opacity: .5; pointer-events: none; filter: saturate(.7); }
+
+  /* studio: agent panel + live preview */
+  .studio { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px 1fr; gap: 14px; padding: 0 18px 18px; }
+  @media (max-width: 1000px) { .studio { grid-template-columns: 1fr; } }
+  .panel, .stage { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); min-height: 0; }
+  .panel { display: flex; flex-direction: column; overflow: hidden; }
+  .tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+  .tabs button { background: transparent; color: var(--muted); padding: 6px 12px; box-shadow: none; }
+  .tabs button.on { background: var(--soft); color: var(--ink); }
+  .tab { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
+  .tab.on { display: flex; }
+  #tab-chat { padding: 0; }
+  .feed { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .composer { border-top: 1px solid var(--line); padding: 12px; display: flex; gap: 8px; align-items: center; }
+  .composer input { border-radius: 999px; }
+
+  #status { position: sticky; top: -14px; z-index: 1; box-shadow: 0 0 0 6px var(--panel); padding: 8px 12px; border-radius: 12px; background: var(--soft); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  #status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+  #status.busy::before { background: #ff7a45; animation: pulse 1s infinite; }
   #status.error { color: var(--bad); }
-  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; }
+  #status.error::before { background: var(--bad); }
+  @keyframes pulse { 50% { opacity: .3; transform: scale(.8); } }
+
+  /* chat-style log */
+  .log { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .log div { align-self: flex-start; max-width: 92%; background: var(--soft); padding: 8px 12px; border-radius: 14px 14px 14px 4px; overflow-wrap: anywhere; }
+  .log .tool { background: color-mix(in srgb, #8f6bff 10%, var(--panel)); }
+  .log .gate { background: color-mix(in srgb, #1f9d55 10%, var(--panel)); }
+  .log .error { background: color-mix(in srgb, #d64545 12%, var(--panel)); color: var(--bad); }
+  .log .me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-radius: 14px 14px 4px 14px; }
+  .log time { display: block; font-size: 10.5px; opacity: .6; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+  details.card { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  details.card summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .kv { display: grid; grid-template-columns: 80px 1fr; gap: 2px 8px; font-size: 13px; margin: 8px 0 0; }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; overflow-wrap: anywhere; }
-  .memory { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-  .memory .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px;
-                 border-radius: 999px; margin-bottom: 4px; }
-  .memory pre { white-space: pre-wrap; margin: 0; font: 12px/1.4 ui-monospace, Menlo, monospace;
-                max-height: 140px; overflow: auto; }
+  .memory { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-top: 8px; }
+  .memory .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin-bottom: 4px; }
+  .memory pre { white-space: pre-wrap; margin: 0; font: 12px/1.4 ui-monospace, Menlo, monospace; max-height: 120px; overflow: auto; }
   .tag.vocabulary { background: var(--tag-vocabulary); }
   .tag.brand { background: var(--tag-brand); }
-  .preview { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; gap: 12px; min-height: 0; }
-  iframe { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  .muted { color: var(--muted); }
-  #part-edit { position: fixed; z-index: 10; display: none; gap: 6px; align-items: center; width: 420px;
-               padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-               box-shadow: 0 8px 28px rgba(0,0,0,.18); }
-  #part-edit input { flex: 1; }
-  .sessionbar { display: grid; grid-template-columns: 220px 1fr auto auto auto; gap: 8px; align-items: center;
-                margin: 0 20px 14px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  #goal { font-size: 16px; font-weight: 600; }
-  .log { display: grid; gap: 4px; font-size: 12px; }
-  .log div { border-left: 3px solid var(--line); padding: 2px 8px; }
-  .log .tool { border-color: var(--accent); }
-  .log .gate { border-color: var(--good); }
-  .log .error { border-color: var(--bad); color: var(--bad); }
-  .log time { color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+
+  /* sources */
+  video, #frame { width: 100%; border-radius: 12px; background: var(--soft); display: block; aspect-ratio: 4/3; object-fit: cover; }
+  video[hidden] { display: none; }
+  #frame { object-fit: contain; max-height: 200px; }
+  .gate-line { font-size: 12.5px; padding: 6px 10px; border-radius: 10px; background: var(--soft); }
+
+  /* live preview in a browser frame */
+  .stage { display: flex; flex-direction: column; overflow: hidden; }
+  .chrome { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .dots { display: flex; gap: 6px; }
+  .dots span { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .dots span:nth-child(2) { background: #febc2e; } .dots span:nth-child(3) { background: #28c840; }
+  .address { flex: 1; text-align: center; font-size: 12.5px; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 5px 12px;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+
+  #part-edit { position: fixed; z-index: 10; display: none; gap: 6px; align-items: center; width: 420px; padding: 8px;
+               background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.2); }
+  #part-edit input { flex: 1; border-radius: 999px; }
 </style>
 </head>
 <body class="no-session">
-<header>
-  <h1>AI in the Loop</h1>
-  <span>It watches your work and remembers how you work.</span>
-</header>
-<div class="sessionbar">
+<header class="topbar">
+  <div class="logo"><i></i>AI in the Loop</div>
   <select id="session" title="Past sessions: open one to see its output and log"></select>
-  <input type="text" id="goal" placeholder="What do you want to make? e.g. a landing page for our winter blend">
-  <button id="new-session">New session</button>
+  <input type="text" id="goal" placeholder="What do you want to make? e.g. a game from my doodles">
+  <button id="new-session" class="brand">New session</button>
   <button id="save-goal" class="secondary" title="Change the goal of this session">Update goal</button>
   <button id="run" title="Let the agent look at the live sources and work toward the goal now">Run agent</button>
-</div>
-<p id="start-hint">Start by writing your goal above and pressing <b>New session</b> (or open a past session).
-  Then turn on the camera or share your screen if the agent needs to see your work.</p>
+</header>
+<p id="start-hint">Write what you want to make, press <b>New session</b>, then open <b>Sources</b> to turn on your camera or screen.</p>
 
-<main>
-  <!-- Input: what the agent sees and what you want -->
-  <section class="pane">
-    <h2>See</h2>
-    <video id="camera" autoplay playsinline muted></video>
-    <video id="screen" autoplay playsinline muted hidden></video>
-    <div class="row">
-      <button id="start-camera" class="secondary">Start camera</button>
-      <button id="capture" disabled class="secondary" title="Send this frame now, skipping the gate">Capture now</button>
-      <button id="share-screen" class="secondary">Share screen</button>
-      <select id="orientation" title="Turn the camera image so the paper reads the right way up" style="width:auto">
-        <option value="normal">Camera: normal</option>
-        <option value="flip">Camera: upside down</option>
-        <option value="mirror">Camera: mirrored</option>
-      </select>
-      <label class="secondary"><input type="file" id="upload" accept="image/*" hidden>
-        <span class="muted" style="cursor:pointer;text-decoration:underline">or upload a photo</span></label>
-    </div>
-    <div class="row">
-      <label class="check"><input type="checkbox" id="use-memory" checked> Use memory</label>
-      <label class="check"><input type="checkbox" id="rebuild"> Start a new page</label>
-    </div>
-    <h2>Gate</h2>
-    <div class="row">
+<main class="studio">
+  <!-- Agent panel: chat, sources, memory -->
+  <aside class="panel">
+    <nav class="tabs">
+      <button class="on" data-tab="chat">Chat</button>
+      <button data-tab="sources">Sources</button>
+      <button data-tab="memory">Memory</button>
+    </nav>
+
+    <section class="tab on" id="tab-chat">
+      <div class="feed">
+        <div id="status">Idle</div>
+        <div id="log" class="log muted">No session yet.</div>
+        <details class="card"><summary>Last run details</summary><dl class="kv" id="summary"></dl></details>
+        <details class="card"><summary>Memory used</summary><div id="memories" class="muted">Nothing yet.</div></details>
+      </div>
+      <div class="composer">
+        <input type="text" id="say" placeholder="Ask for a change… e.g. add a score counter">
+        <button id="say-send">Send</button>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-sources">
+      <video id="camera" autoplay playsinline muted></video>
+      <video id="screen" autoplay playsinline muted hidden></video>
+      <div class="row">
+        <button id="start-camera">Start camera</button>
+        <button id="share-screen" class="secondary">Share screen</button>
+        <button id="capture" disabled class="secondary" title="Send this frame now, skipping the gate">Capture now</button>
+      </div>
+      <div class="row">
+        <select id="orientation" title="Turn the camera image so the paper reads the right way up" style="width:auto">
+          <option value="normal">Camera: normal</option>
+          <option value="flip">Camera: upside down</option>
+          <option value="mirror">Camera: mirrored</option>
+        </select>
+        <label class="check"><input type="file" id="upload" accept="image/*" hidden>
+          <span style="cursor:pointer;text-decoration:underline">upload a photo</span></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="use-memory" checked> Use memory</label>
+        <label class="check"><input type="checkbox" id="rebuild"> Start a new page</label>
+      </div>
+      <h2>Gate</h2>
       <label class="check"><input type="checkbox" id="auto"> Watch live sources (agent runs on its own)</label>
       <select id="level" title="How much must change, and how long it must stay still, before the agent runs">
         <option value="low">Low filter: 0.5% change, 1 s still</option>
         <option value="medium" selected>Medium filter: 1.5% change, 1.5 s still</option>
         <option value="high">High filter: 4% change, 2.5 s still</option>
       </select>
-    </div>
-    <div id="gate-status-camera" class="muted">Camera: off.</div>
-    <div id="gate-status-screen" class="muted">Screen: off.</div>
-    <h2>Last frame</h2>
-    <img id="frame" alt="Last captured frame">
-  </section>
+      <div id="gate-status-camera" class="gate-line muted">Camera: off.</div>
+      <div id="gate-status-screen" class="gate-line muted">Screen: off.</div>
+      <h2>Last frame sent</h2>
+      <img id="frame" alt="Last frame sent to the agent">
+    </section>
 
-  <!-- What the agent did and why -->
-  <section class="pane">
-    <h2>Agent</h2>
-    <div id="status">Idle</div>
-    <dl class="kv" id="summary"></dl>
-    <h2>Memory used for this output</h2>
-    <div id="memories" class="muted">Nothing yet.</div>
-    <h2>Teach me</h2>
-    <textarea id="teach" placeholder="e.g. a spiral means a newsletter signup form"></textarea>
-    <div class="row">
-      <button id="teach-send">Remember this</button>
-      <button id="correct-send" class="secondary">That was wrong</button>
-    </div>
-    <h2>What I've learned from you</h2>
-    <div id="learned" class="muted">Nothing yet.</div>
-    <h2>Session log</h2>
-    <div id="log" class="log muted">No session yet.</div>
-  </section>
+    <section class="tab" id="tab-memory">
+      <h2>Teach me</h2>
+      <textarea id="teach" placeholder="e.g. a spiral means a newsletter signup form"></textarea>
+      <div class="row">
+        <button id="teach-send">Remember this</button>
+        <button id="correct-send" class="secondary">That was wrong</button>
+      </div>
+      <h2>What I've learned from you</h2>
+      <div id="learned" class="muted">Nothing yet.</div>
+    </section>
+  </aside>
 
-  <!-- The output, and a prompt box for every part of it -->
-  <section class="pane preview">
-    <div class="row" style="justify-content:space-between">
-      <h2>Output · hover a part, click it to change it</h2>
+  <!-- Live preview -->
+  <section class="stage">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="address" id="address">live preview · hover a part, click it to change it</div>
       <label class="check"><input type="checkbox" id="edit-mode" checked> Click to edit</label>
     </div>
     <iframe id="preview" sandbox="allow-scripts" src="/output" title="Generated output"></iframe>
-    <div style="display:grid;gap:10px">
-      <h2>Change the whole page</h2>
-      <div class="row" style="flex-wrap:nowrap">
-        <input type="text" id="say" placeholder="e.g. add a FAQ at the bottom">
-        <button id="say-send">Send</button>
-      </div>
-    </div>
   </section>
 </main>
 
@@ -171,6 +210,10 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+document.querySelectorAll(".tabs button").forEach((tab) => tab.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("on", t === tab));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + tab.dataset.tab));
+});
 let lastResult = null;
 let busy = false;
 
@@ -288,6 +331,7 @@ async function loadSessions() {
     ...data.sessions.map((x) => { const o = el("option", { value: x.id }, `${x.id} · ${x.goal.slice(0, 40)}`); if (x.id === data.current) o.selected = true; return o; }));
   const current = data.sessions.find((x) => x.id === data.current);
   $("goal").value = current ? current.goal : "";
+  $("address").textContent = current ? `${current.goal} · live preview` : "live preview · hover a part, click it to change it";
   document.body.classList.toggle("no-session", !current);
   for (const id of ["run", "save-goal"]) $(id).hidden = !current;
   lastResult = null; lastLogKey = null;
@@ -313,15 +357,18 @@ async function loadLog() {
   lastLogKey = key;
   const log = $("log");
   log.classList.remove("muted");
-  log.replaceChildren(...events.slice().reverse().map((e) => {
+  const mine = ["session started", "instruction", "part edited", "taught", "corrected", "goal changed"];
+  log.replaceChildren(...events.map((e) => {
     const d = e.detail || {};
-    const kind = e.kind.startsWith("tool") ? "tool" : e.kind === "gate fired" ? "gate" : e.kind === "error" ? "error" : "";
+    const kind = mine.includes(e.kind) ? "me" : e.kind.startsWith("tool") ? "tool" : e.kind === "gate fired" ? "gate" : e.kind === "error" ? "error" : "";
     const text = d.thought ? `${e.kind}${e.source ? " (" + e.source + ")" : ""}: ${d.thought}`
       : `${e.kind}${e.source ? " (" + e.source + ")" : ""}${d.goal ? ": " + d.goal : ""}${d.change ? " " + (d.change * 100).toFixed(1) + "%" : ""}${d.text ? ": " + d.text : ""}${d.error ? ": " + d.error : ""}${d.note ? " · " + d.note : ""}`;
     const row = el("div", { class: kind });
     row.append(el("time", {}, new Date(e.time * 1000).toLocaleTimeString()), document.createTextNode(text));
     return row;
   }));
+  const feed = log.closest(".feed");
+  if (feed) feed.scrollTop = feed.scrollHeight;
 }
 $("upload").onchange =(event) => { if (event.target.files[0]) sendFrame(event.target.files[0]); event.target.value = ""; };
 
