@@ -46,3 +46,36 @@ def generate(prompt, folder, name=None, size="1024x1024"):
     file_name = f"{safe_name(name)}.jpg"
     picture.save(folder / file_name, "JPEG", quality=85)
     return file_name
+
+
+def edit(input_path, instruction, folder, name=None):
+    """Edit a real image (keep everything else identical) with ChatGPT's image model through the
+    Codex CLI on the user's own sign-in. Slow (about 1-2 minutes). Returns the saved file name."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as work:
+        work = Path(work)
+        source = work / "input.png"
+        Image.open(input_path).convert("RGB").save(source, "PNG")
+        prompt = (f"Edit the attached image: {instruction[:800]}. Keep everything else in the image "
+                  "identical (same framing, objects, light). Save the edited image as edited.png in the "
+                  "current folder. Do nothing else.")
+        result = subprocess.run(
+            ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "workspace-write",
+             "-C", str(work), "-i", str(source), "-"],
+            input=prompt, capture_output=True, text=True, timeout=400)  # no shell; sandboxed to `work`
+        edited = work / "edited.png"
+        if result.returncode != 0 or not edited.exists():
+            raise RuntimeError(f"image edit failed: {(result.stderr or result.stdout)[-300:]}")
+        if edited.stat().st_size > MAX_DOWNLOAD:
+            raise RuntimeError("edited image too large")
+        picture = Image.open(edited)
+        picture.verify()
+        picture = Image.open(edited).convert("RGB")
+        picture.thumbnail((1600, 1600))
+        folder.mkdir(parents=True, exist_ok=True)
+        file_name = f"{safe_name(name)}.jpg"
+        picture.save(folder / file_name, "JPEG", quality=88)
+        return file_name

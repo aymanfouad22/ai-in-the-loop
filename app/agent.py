@@ -6,6 +6,7 @@ Sources are whatever the user has live: the camera, the screen, uploads.
 """
 
 import json
+from pathlib import Path
 import time
 
 from app import images, memory, pipeline, sessions, vision
@@ -27,6 +28,11 @@ TOOLS = [
      "product shot, illustration) instead of a grey placeholder, about 5 s each, at most 3 per run. "
      "Describe exactly what it shows. Call it before build_from; the build will use it.",
      "input_schema": {"prompt": "what the image shows, style and lighting", "name": "short-id like hero"}},
+    {"name": "edit_image", "description": "Edit a real photo while keeping everything else identical "
+     "(remove or replace an object, recolour, change the background). The input is a live source's "
+     "latest frame or an earlier generated asset. Slow: about 1-2 minutes. Then call build_from.",
+     "input_schema": {"source": "camera | screen | upload | assets/<file>", "instruction": "the change",
+                      "name": "short-id like edited-photo"}},
     {"name": "build_from", "description": "Produce or update the output from one source's latest "
      "frame. It looks at the frame itself. Put anything learned from other sources in notes. "
      "Ends the run.", "input_schema": {"source": "camera | screen | upload", "notes": "optional text"}},
@@ -119,6 +125,26 @@ async def call_tool(tool, args, session_id, goal, sources, use_memory):
         folder = pipeline.WORK_DIR / "website" / "assets"
         file = images.generate(prompt, folder, args.get("name"))
         _images.append((file, prompt[:160]))
+        return f"saved assets/{file}"
+    if tool == "edit_image":
+        if len(_images) >= MAX_IMAGES:
+            return "error: image limit for this run reached; call build_from now"
+        folder = pipeline.WORK_DIR / "website" / "assets"
+        target = args.get("source") or ""
+        if target.startswith("assets/"):
+            path = folder / images.safe_name(Path(target).stem)
+            path = path.with_suffix(".jpg")
+        elif target in sources:
+            path = Path(sources[target]["frame"])  # the clean latest frame, not the gate's boxed copy
+        else:
+            return f"error: unknown image '{target}'. Use a live source ({list(sources)}) or assets/<file>"
+        if not path.is_file():
+            return f"error: {target} has no image yet"
+        instruction = (args.get("instruction") or "").strip()
+        if not instruction:
+            return "error: say what to change"
+        file = images.edit(path, instruction, folder, args.get("name") or "edited")
+        _images.append((file, f"{target} edited: {instruction[:120]}"))
         return f"saved assets/{file}"
     if tool == "finish":
         return {"mode": "none", "note": args.get("reason", "nothing to do")}
