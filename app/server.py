@@ -48,11 +48,23 @@ def _run_job(name, make_coroutine):
             status["error"] = f"{name} failed: {error}"
     finally:
         with _status_lock:
-            status.update(busy=False, job=None, started=None)
+            status.update(busy=False, job=None, started=None, queued=0)
+            queued = _queue.pop(0) if _queue else None
+            if queued:  # the user's next waiting request starts right away
+                status.update(busy=True, job=queued[0], started=time.time(), error=None, queued=len(_queue))
+        if queued:
+            _worker.submit(_run_job, *queued)
 
 
-def start_job(name, make_coroutine):
+_queue = []  # the user's own requests (edits, instructions) wait here instead of failing
+
+
+def start_job(name, make_coroutine, queue=False):
     with _status_lock:
+        if status["busy"] and queue and len(_queue) < 5:
+            _queue.append((name, make_coroutine))
+            status["queued"] = len(_queue)
+            return {"queued": name, "position": len(_queue)}
         if status["busy"]:
             raise HTTPException(409, f"Busy with: {status['job']}")
         status.update(busy=True, job=name, started=time.time(), error=None)
@@ -171,7 +183,7 @@ def save_capture(picture, source, marked=False):
     return path
 
 
-def logged(name, session_id, make_coroutine):
+def logged(name, session_id, make_coroutine, queue=False):
     """Run a job and write its result (or failure) into the session log."""
     async def job():
         try:
@@ -179,7 +191,7 @@ def logged(name, session_id, make_coroutine):
         except Exception as error:
             sessions.log(session_id, "error", detail={"job": name, "error": str(error)})
             raise
-    return start_job(name, job)
+    return start_job(name, job, queue=queue)
 
 
 # No session is opened at startup: work starts only once the user defines a goal
@@ -298,7 +310,7 @@ def say(body: Instruction):
     session_id = need_session()
     sessions.log(session_id, "instruction", detail={"text": body.text.strip()})
     return logged("following your instruction", session_id,
-                  lambda: pipeline.run(None, instruction=body.text.strip(), session_id=session_id))
+                  lambda: pipeline.run(None, instruction=body.text.strip(), session_id=session_id), queue=True)
 
 
 @app.post("/edit")
@@ -306,7 +318,7 @@ def edit(body: ObjectEdit):
     session_id = need_session()
     sessions.log(session_id, "part edited", detail={"part": body.id, "text": body.text.strip()})
     return logged(f"editing '{body.id}'", session_id,
-                  lambda: pipeline.edit_object(body.id, body.text.strip(), session_id=session_id))
+                  lambda: pipeline.edit_object(body.id, body.text.strip(), session_id=session_id), queue=True)
 
 
 @app.post("/teach")

@@ -478,9 +478,9 @@ async function poll() {
   busy = state.busy;
   const status = $("status");
   status.className = state.busy ? "busy" : (state.error ? "error" : "");
-  status.textContent = state.busy ? `Working: ${state.job}… ${state.elapsed || 0}s`
+  status.textContent = state.busy ? `Working: ${state.job}… ${state.elapsed || 0}s${state.queued ? ` · ${state.queued} waiting` : ""}`
     : (state.error || "Idle. Capture a frame, type an instruction, or edit a part.");
-  for (const id of ["capture", "say-send", "teach-send", "correct-send", "run", "new-session"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
+  for (const id of ["capture", "teach-send", "correct-send", "run", "new-session"]) $(id).disabled = state.busy || (id === "capture" && !$("camera").srcObject);
   loadLog();
 
   const resultKey = JSON.stringify(state.last);
