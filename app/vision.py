@@ -71,7 +71,8 @@ def _ask_claude(prompt, image_path, max_tokens):
 
 
 # Default backend: the Claude Agent SDK, which runs on the user's own Claude Code sign-in
-# (no API key). AI_BACKEND=aisa switches back to the free AIsa model.
+# (no API key). Other backends: AI_BACKEND=codex (ChatGPT via the Codex CLI), gemini (Gemini CLI),
+# aisa (the AIsa gateway).
 AI_BACKEND = os.environ.get("AI_BACKEND", "claude-sdk")
 SDK_MODEL = os.environ.get("CLAUDE_SDK_MODEL")  # None = the account's default model
 
@@ -120,8 +121,65 @@ def _ask_claude_sdk(prompt, image_path, max_tokens):
         return pool.submit(asyncio.run, run()).result()
 
 
+def _small_copy(image_path, folder):
+    """A resized JPEG copy of the frame inside the CLI's working folder."""
+    from PIL import Image
+
+    target = Path(folder) / "frame.jpg"
+    image = Image.open(image_path)
+    image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+    image.convert("RGB").save(target, "JPEG", quality=85)
+    return target
+
+
+ONLY_OUTPUT = "\n\nReply with only the requested output (JSON, HTML or text), no commentary."
+
+
+def _ask_codex(prompt, image_path):
+    """ChatGPT through the Codex CLI (the user's own ChatGPT sign-in), read-only, one shot."""
+    import subprocess
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        answer = Path(folder) / "answer.txt"
+        command = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+                   "-C", folder, "-o", str(answer)]
+        if os.environ.get("CODEX_MODEL"):
+            command += ["-m", os.environ["CODEX_MODEL"]]
+        if image_path:
+            command += ["-i", str(_small_copy(image_path, folder))]
+        command.append("-")  # the prompt comes on stdin (-i takes several files)
+        result = subprocess.run(command, input=prompt + ONLY_OUTPUT, capture_output=True, text=True,
+                                timeout=600)  # no shell
+        if result.returncode != 0 or not answer.exists():
+            raise RuntimeError(f"codex failed: {(result.stderr or result.stdout)[-300:]}")
+        return answer.read_text()
+
+
+def _ask_gemini(prompt, image_path):
+    """Gemini through the Gemini CLI (the user's own Google sign-in), read-only plan mode."""
+    import subprocess
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        if image_path:
+            _small_copy(image_path, folder)
+            prompt = "Look at the image @frame.jpg first. It is the image this task is about.\n\n" + prompt
+        command = ["gemini", "-p", prompt + ONLY_OUTPUT, "-o", "text", "--approval-mode", "plan"]
+        if os.environ.get("GEMINI_MODEL"):
+            command += ["-m", os.environ["GEMINI_MODEL"]]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600, cwd=folder)  # no shell
+        if result.returncode != 0:
+            raise RuntimeError(f"gemini failed: {(result.stderr or result.stdout)[-300:]}")
+        return result.stdout
+
+
 def ask(prompt, image_path=None, model=None, max_tokens=2000):
     """Send a prompt (and optionally one image) to the model, return its text reply."""
+    if AI_BACKEND == "codex" and not model:
+        return _ask_codex(prompt, image_path)
+    if AI_BACKEND == "gemini" and not model:
+        return _ask_gemini(prompt, image_path)
     if AI_BACKEND == "claude-sdk" and not model:
         return _ask_claude_sdk(prompt, image_path, max_tokens)
     if USE_CLAUDE and not model:
