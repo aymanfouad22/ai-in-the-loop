@@ -1,0 +1,29 @@
+make me a styled presentaton of like 6-7 slides talking boutt hte key idea the use case taking screenchot of the platform maybe tech stack organize it
+
+---
+
+<task-notification>
+<task-type>artifact-watch-lifecycle</task-type>
+<summary>Another session of this conversation is open while replies are armed on "AI in the Loop deck"</summary>
+<event>Another live session of this same conversation is running. If it is also replying to comments on https://claude.ai/artifact/NqcFzKR3Uku94TCEfjVuvt, every comment will get a reply from both sessions until one stops. Tell the user; they can end either session's live-updates task in /tasks. Do not stop a watch on your own.</event>
+</task-notification>
+
+---
+
+downlaod locally
+
+---
+
+pretty basic doesnt show the actual strength of the project nor its technical enough dont show th edoodles kinda schildish the point is to show that its general and tlak about the archeticture liek camre gate....
+
+---
+
+is ther any free image model
+
+---
+
+is it incorprated in the tools fro the model to use
+
+---
+
+20 mins of what ?
