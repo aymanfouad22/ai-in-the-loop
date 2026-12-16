@@ -13,7 +13,7 @@ SCENES = {
             "- Every drawn element appears, in the sketch's layout. Add nothing that was not drawn or asked for.\n"
             "- Give each element the meaning memory gives it; otherwise its most likely function, "
             "made to work (interactive or animated). Purely decorative shapes become inline SVG.\n"
-            "- Handwritten words are the real text. Images: https://placehold.co. Apply the brand rules."
+            "- Handwritten words are the real text. Images: the generated assets/ files when listed, otherwise https://placehold.co. Apply the brand rules."
         ),
     },
     # Filled in during M4 (whiteboard -> slides) and M8 (photo edit).

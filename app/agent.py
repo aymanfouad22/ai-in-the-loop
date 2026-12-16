@@ -8,9 +8,11 @@ Sources are whatever the user has live: the camera, the screen, uploads.
 import json
 import time
 
-from app import memory, pipeline, sessions, vision
+from app import images, memory, pipeline, sessions, vision
 
-MAX_STEPS = 5
+MAX_STEPS = 7
+MAX_IMAGES = 3
+_images = []  # images generated in the current run: (file, what it shows)
 
 TOOLS = [
     {"name": "look", "description": "Describe what one source shows right now (a vision call, "
@@ -21,6 +23,10 @@ TOOLS = [
      "vocabulary, brand, past corrections).", "input_schema": {"question": "text"}},
     {"name": "history", "description": "The last events of this session (what was already "
      "built or changed).", "input_schema": {}},
+    {"name": "generate_image", "description": "Create a real image for the output (a hero photo, "
+     "product shot, illustration) instead of a grey placeholder, about 5 s each, at most 3 per run. "
+     "Describe exactly what it shows. Call it before build_from; the build will use it.",
+     "input_schema": {"prompt": "what the image shows, style and lighting", "name": "short-id like hero"}},
     {"name": "build_from", "description": "Produce or update the output from one source's latest "
      "frame. It looks at the frame itself. Put anything learned from other sources in notes. "
      "Ends the run.", "input_schema": {"source": "camera | screen | upload", "notes": "optional text"}},
@@ -36,6 +42,7 @@ def tool_list():
 async def run(session_id, goal, sources, trigger=None, use_memory=True):
     """sources: {name: {"frame": path, "updated": time, "changed": time, "change": fraction}}."""
     steps = []
+    _images.clear()
     sessions.log(session_id, "agent started", source=trigger,
                  detail={"goal": goal, "trigger": trigger or "you pressed Run"})
 
@@ -94,12 +101,25 @@ async def call_tool(tool, args, session_id, goal, sources, use_memory):
     if tool == "build_from":
         notes = args.get("notes")
         full_goal = f"{goal}. Context from other sources: {notes}" if notes else goal
+        if _images:
+            full_goal += ". Use these generated images (relative paths) instead of placeholders: " + "; ".join(
+                f"assets/{file} shows {what}" for file, what in _images)
         frame = sources[source].get("marked") or sources[source]["frame"]  # the gate's boxed frame
         record = await pipeline.run(frame, goal=full_goal, use_memory=use_memory,
                                     session_id=session_id)
         sessions.log(session_id, f"output {record['mode']}", source=source, detail={
             k: record.get(k) for k in ("mode", "scene", "edits", "note", "timings")}, image=frame)
         return record
+    if tool == "generate_image":
+        if len(_images) >= MAX_IMAGES:
+            return "error: image limit for this run reached; call build_from now"
+        prompt = (args.get("prompt") or "").strip()
+        if not prompt:
+            return "error: give a prompt"
+        folder = pipeline.WORK_DIR / "website" / "assets"
+        file = images.generate(prompt, folder, args.get("name"))
+        _images.append((file, prompt[:160]))
+        return f"saved assets/{file}"
     if tool == "finish":
         return {"mode": "none", "note": args.get("reason", "nothing to do")}
 

@@ -8,6 +8,7 @@ allows one process at a time), so do not run cli.py commands at the same time.
 
 import asyncio
 import io
+import re
 import threading
 import time
 import uuid
@@ -84,6 +85,17 @@ class ObjectEdit(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 def index():
     return UI_FILE.read_text()
+
+
+@app.get("/assets/{name}")
+def asset(name: str):
+    """Generated images for the current session's output (the preview loads them relatively)."""
+    if not current["id"] or not re.fullmatch(r"[a-z0-9-]{1,40}\.jpg", name):
+        raise HTTPException(404, "not found")
+    path = pipeline.WORK_DIR / "website" / "assets" / name
+    if not path.is_file():
+        raise HTTPException(404, "not found")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @app.get("/output")
