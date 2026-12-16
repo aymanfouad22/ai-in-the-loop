@@ -28,6 +28,7 @@ Screen ─▶ Gate·screen ─┼─▶ Job runner ─▶ Agent loop ──▶ S
 Upload ────────────────┘   (1 worker,    look · recall      describe new      sandboxed preview
                             user queue)  history ·          recall            click a part to edit
                                          generate_image     build / edit
+                                         edit_image
                                          build_from
                      Session store (SQLite: sessions, events)   ·   Cognee memory (vocabulary, brand)
 ```
@@ -49,7 +50,8 @@ grayscale, resized to 160×120 and blurred; a pixel counts as changed above Δ30
 
 **The agent.** It is given the goal, the session's story so far and the live sources, then calls
 MCP-style tools (name, description, input schema): `look(source)`, `recall(question)`,
-`history()`, `generate_image(prompt)`, `build_from(source, notes)`, `finish(reason)`. It is
+`history()`, `generate_image(prompt)`, `edit_image(source, instruction)`,
+`build_from(source, notes)`, `finish(reason)`. It is
 bounded to 7 steps, with a safe default, and every thought and call is logged and shown live.
 
 Real trace, with a sketch on the camera and notes on the screen:
@@ -93,8 +95,12 @@ Open http://127.0.0.1:8000:
 3. Keep working.
 
 - **Models:** vision, the agent and builds use the **Claude Agent SDK** on your own Claude Code
-  sign-in (no API key); `AI_BACKEND=aisa` switches to the AIsa gateway.
-- **Images:** AIsa `flux-dev` (text-to-image).
+  sign-in (no API key). `AI_BACKEND` switches the backend: `codex` (ChatGPT through the Codex
+  CLI), `gemini` (Gemini CLI; run `gemini` once and sign in with Google first) or `aisa` (the
+  AIsa gateway).
+- **Images:** `generate_image` makes new images with AIsa `flux-dev` (text-to-image, free).
+  `edit_image` makes real photo edits (change one thing, keep everything else identical) with
+  ChatGPT's image model through the Codex CLI; it needs `codex` installed and signed in.
 - **One Cognee owner:** don't run `cli.py` while the server is running, because Cognee's graph
   database allows one process at a time.
 
@@ -105,6 +111,7 @@ Open http://127.0.0.1:8000:
 | Read a frame (Claude Agent SDK) | ~5 s (17–75 s on the free model we started with) |
 | Memory recall | ~1 s |
 | Generate an image | ~5 s |
+| Edit a photo (Codex) | 33–83 s |
 | Build a page or app | 27–42 s |
 | Gate check | every 0.7 s per source |
 
@@ -117,6 +124,16 @@ Open http://127.0.0.1:8000:
 - The UI renders data with `textContent` only.
 - One manifest (`pyproject.toml` + `uv.lock`).
 - No secrets in prompts or logs.
+- External CLIs (`codex`, `gemini`) run by their full resolved path, with argument lists and no
+  shell; image downloads accept https links only and are size-capped and verified.
+
+Scan results:
+- **Snyk Open Source:** 17 issues across 174 dependencies, all in Cognee's transitive
+  dependencies (orjson, litellm, httpx, pillow, gunicorn, loguru, pyyaml, setuptools). Every
+  flagged package is already at its latest version or pinned by Cognee, so there is no upgrade
+  to take yet. (Snyk Code is not enabled for the org yet.)
+- **Bandit:** 0 high; 3 medium (fixed https URLs in `urlopen`) and 6 low (subprocess with
+  argument lists, no shell), all reviewed.
 
 ## Status and next
 
@@ -125,11 +142,10 @@ Open http://127.0.0.1:8000:
 - camera + screen fused into one output;
 - teach, correct and forget;
 - sessions with full logs;
-- generated images.
+- generated images and real photo edits.
 
 **Next:**
 - whiteboard → slides;
-- photo editing (needs an image-edit model; the free tier is text-to-image only);
 - screen → OS actions;
 - exposing the tool layer as a real MCP server.
 
@@ -137,13 +153,13 @@ Open http://127.0.0.1:8000:
 
 ```
 app/gate.py      pixel-difference gate, levels, change box
-app/agent.py     tool loop: look, recall, history, generate_image, build_from
+app/agent.py     tool loop: look, recall, history, generate_image, edit_image, build_from
 app/pipeline.py  describe → recall → build / section edits, session story
 app/page.py      section markers and the edit protocol
 app/memory.py    the only module that talks to Cognee
 app/sessions.py  SQLite sessions and event log
-app/vision.py    model calls (Claude Agent SDK, AIsa fallback)
-app/images.py    image generation
+app/vision.py    model calls (Claude Agent SDK default; Codex, Gemini, AIsa)
+app/images.py    image generation (flux-dev) and photo edits (Codex)
 app/server.py    FastAPI app, job runner and queue, sources
 ui/              studio UI and the click-to-edit script injected into previews
 data/            sample brand guide and sketch vocabulary (fictional)
