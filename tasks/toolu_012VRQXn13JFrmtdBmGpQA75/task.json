@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_012VRQXn13JFrmtdBmGpQA75",
+  "agent_id": "a95b8676b149ac55b",
+  "subagent_type": "web-fetch",
+  "task_description": "Cognee API and provider config",
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 194940,
+    "cache_read_tokens": 341052,
+    "output_tokens": 19237,
+    "api_call_count": 5
+  },
+  "started_at": "2026-12-15T12:10:29.682483-08:00",
+  "completed_at": "2026-12-16T16:46:14.115769-08:00"
+}
