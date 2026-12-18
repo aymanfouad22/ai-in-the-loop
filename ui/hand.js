@@ -16,15 +16,16 @@ const MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/h
 // The part of the camera image that maps to the whole screen (hands rarely reach the edges).
 const REGION = { x0: 0.2, x1: 0.8, y0: 0.15, y1: 0.7 };
 const HOLD_MS = 1200, HOLD_MOVE = 0.015;          // point and hold still to mark
-const PAUSE_MS = 1500, PAUSE_MOVE = 0.03;         // four fingers held still to pause / resume
-const SWIPE_DX = 0.2, SWIPE_MS = 450, SWIPE_COOLDOWN = 1000;
+const PAUSE_MS = 2500, PAUSE_MOVE = 0.025;        // four fingers held very still to pause / resume
+const SWIPE_DX = 0.12, SWIPE_MS = 700, SWIPE_COOLDOWN = 900;
+const SWIPE_GRACE = 300;  // a fast slide blurs the fingers or loses the hand for a few frames: keep the trail
 const DRAG_START = 0.02;                          // pinch must move this far before it drags
 const SCROLL_GAIN = 2500;                         // pixels per full camera height
 
 let landmarker = null, socket = null, lastSent = 0, lastGesture = "none";
 let pinching = false, rightPinching = false, smooth = null, trail = [];
-let hold = null, stillFour = null, swipeTrail = [], lastSwipe = 0, paused = false;
-let pinchAnchor = null, scrollLast = null;
+let hold = null, stillFour = null, swipeTrail = [], lastSwipe = 0, paused = false, lastFour = 0;
+let pinchAnchor = null, scrollLast = null, swipeDx = 0, flashUntil = 0;
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -70,7 +71,11 @@ function connect() {
   socket.onmessage = (event) => {
     const done = JSON.parse(event.data);
     if (done.marked) onMarked(done.marked);
-    if (done.switched) $("hand-status").textContent = done.app ? `Switched to ${done.app}.` : "No other window to switch to.";
+    if (done.switched) {
+      $("hand-status").textContent = done.app ? `Slid ${done.switched}: switched to ${done.app}.`
+        : done.preview ? `Slid ${done.switched} (Show only: would switch window).` : "Slid, but there is no other window to switch to.";
+      flashUntil = performance.now() + 1500;
+    }
   };
 }
 
@@ -206,11 +211,12 @@ function step() {
   const lm = result.landmarks && result.landmarks[0];
   const now = performance.now();
   if (!lm) {
-    smooth = null; hold = null; stillFour = null; swipeTrail = []; trail = [];
+    smooth = null; hold = null; stillFour = null; trail = [];
+    if (now - lastFour > SWIPE_GRACE) swipeTrail = [];
     pinching = rightPinching = false; pinchAnchor = null; scrollLast = null;
     if (lastGesture !== "none") send({ gesture: "none" });
     lastGesture = "none";
-    $("hand-status").textContent = paused ? "Paused. No hand seen." : "No hand seen.";
+    if (now > flashUntil) $("hand-status").textContent = paused ? "Paused. No hand seen." : "No hand seen.";
     draw(null);
     return;
   }
@@ -270,21 +276,28 @@ function step() {
     }
   } else hold = null;
 
-  // Four fingers: a quick horizontal slide of the wrist switches desktop.
-  if (gesture === "four") {
-    const wx = mirrored(lm[0].x);
-    swipeTrail = swipeTrail.filter((s) => now - s.t < SWIPE_MS).concat([{ x: wx, t: now }]);
-    const dx = wx - swipeTrail[0].x;
+  // Four fingers: a horizontal slide of the palm switches window. The trail survives a few
+  // frames of blur (fingers read as bent) so a quick slide still counts.
+  if (gesture === "four") lastFour = now;
+  if (now - lastFour <= SWIPE_GRACE) {
+    const px = mirrored(lm[9].x);
+    swipeTrail = swipeTrail.filter((s) => now - s.t < SWIPE_MS).concat([{ x: px, t: now }]);
+    const dx = px - swipeTrail[0].x;
+    swipeDx = dx;
     if (Math.abs(dx) > SWIPE_DX && now - lastSwipe > SWIPE_COOLDOWN) {
-      message.swipe = dx > 0 ? "right" : "left"; lastSwipe = now; swipeTrail = []; stillFour = null;
+      message.swipe = dx > 0 ? "right" : "left"; message.gesture = "four"; lastSwipe = now; swipeTrail = []; stillFour = null;
+      $("hand-status").dataset.flash = `Slide ${message.swipe}`;
+      flashUntil = now + 1200;
     }
-  } else swipeTrail = [];
+  } else { swipeTrail = []; swipeDx = 0; }
 
   if (message.mark || message.swipe || message.click || message.dy || gesture !== lastGesture || now - lastSent > 33) {
     send(message); lastSent = now;
   }
   lastGesture = gesture;
-  $("hand-status").textContent = STATUS[gesture];
+  if (now < flashUntil) { /* keep the slide / switch message on screen for a moment */ }
+  else if (gesture === "four") $("hand-status").textContent = `Four fingers: slide left or right to switch window (moved ${Math.round(Math.abs(swipeDx) * 100)}% of ${Math.round(SWIPE_DX * 100)}%). Hold still 2.5 s to pause.`;
+  else $("hand-status").textContent = STATUS[gesture];
   draw(lm, gesture, ring);
 }
 

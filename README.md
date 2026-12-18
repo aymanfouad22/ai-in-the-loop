@@ -141,7 +141,7 @@ macOS mouse and key events (Quartz).
 | Index + middle up, move up or down | scroll |
 | Point and hold still 1.2 s | marks that spot and listens: say what the agent should do there (or type it), and freefall does it at that point |
 | Four fingers, quick slide left or right | slide to the next / previous app window, on any desktop (the order stays fixed for 4 s so you can keep sliding) |
-| Four fingers held still 1.5 s | pause or resume hand control |
+| Four fingers held very still 2.5 s | pause or resume hand control |
 
 A click lands where you were pointing just before the pinch closed (closing a pinch pulls the
 fingertip), and a pinch only becomes a drag after it really moves. Point and speak uses the

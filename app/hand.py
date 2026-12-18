@@ -132,6 +132,8 @@ def handle(message):
             marked = {"x": round(x), "y": round(y), "at": time.time()}
             done["marked"] = marked
         if mode != "on" or not Quartz:
+            if gesture == "four" and message.get("swipe") in ("left", "right"):
+                done.update(switched=message["swipe"], preview=True)  # Show only: say what would happen
             return done
 
         if gesture == "pinch":
