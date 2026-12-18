@@ -1,0 +1,5 @@
+restart
+
+---
+
+/Users/ayemanfouad/Library/Application Support/Claude/local-agent-mode-sessions/ca4eb1a9-f938-4751-8720-4afaa4ef43f3/efbc0525-1718-43c8-ac13-ff2d65c349ad/f39af0ae/outputs/winterhack-coding-prompts.md do this in steps
