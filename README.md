@@ -29,6 +29,7 @@ Upload ────────────────┘   (1 worker,    look 
                             user queue)  history ·          recall            click a part to edit
                                          generate_image     build / edit
                                          edit_image
+                                         computer (freefall)
                                          build_from
                      Session store (SQLite: sessions, events)   ·   Cognee memory (vocabulary, brand)
 ```
@@ -50,7 +51,7 @@ grayscale, resized to 160×120 and blurred; a pixel counts as changed above Δ30
 
 **The agent.** It is given the goal, the session's story so far and the live sources, then calls
 MCP-style tools (name, description, input schema): `look(source)`, `recall(question)`,
-`history()`, `generate_image(prompt)`, `edit_image(source, instruction)`,
+`history()`, `generate_image(prompt)`, `edit_image(source, instruction)`, `computer(task)`,
 `build_from(source, notes)`, `finish(reason)`. It is
 bounded to 7 steps, with a safe default, and every thought and call is logged and shown live.
 
@@ -104,6 +105,28 @@ Open http://127.0.0.1:8000:
 - **One Cognee owner:** don't run `cli.py` while the server is running, because Cognee's graph
   database allows one process at a time.
 
+### Controlling this Mac (freefall)
+
+The `computer(task)` tool hands a task ("open Safari and search for winter blend coffee") to
+[freefall](https://github.com/walidboulanouar/freefall), which watches the screen and plans mouse and
+keyboard actions through its own safety gate. It runs on your ChatGPT plan through the Codex CLI
+(no API key) from its own folder and venv:
+
+```bash
+git clone --depth 1 https://github.com/walidboulanouar/freefall ~/Downloads/vendor/freefall
+cd ~/Downloads/vendor/freefall && make venv      # FREEFALL_DIR points elsewhere if you like
+```
+
+Grant Screen Recording, Accessibility and Input Monitoring to the app that starts the server
+(Terminal or VS Code). Then pick a mode under **Sources → Control this Mac**; only you set it,
+never the model:
+- **Off:** the tool refuses.
+- **Dry run** (default): freefall plans clicks on your real screen and injects nothing.
+- **Live:** real mouse and keyboard, after a confirmation. Esc twice stops it. Live actions run
+  only when you press Run, never from the gate (its own clicks would fire the gate again). Its
+  input is closed, so anything freefall asks about first (sending, deleting, paying, passwords,
+  quitting an app) is refused.
+
 ## Measured
 
 | Step | Time |
@@ -113,6 +136,7 @@ Open http://127.0.0.1:8000:
 | Generate an image | ~5 s |
 | Edit a photo (Codex) | 33–83 s |
 | Build a page or app | 27–42 s |
+| OS task, dry run (freefall) | 20–60 s |
 | Gate check | every 0.7 s per source |
 
 ## Security
@@ -142,24 +166,25 @@ Scan results:
 - camera + screen fused into one output;
 - teach, correct and forget;
 - sessions with full logs;
-- generated images and real photo edits.
+- generated images and real photo edits;
+- actions on this Mac through freefall (dry run and live).
 
 **Next:**
 - whiteboard → slides;
-- screen → OS actions;
 - exposing the tool layer as a real MCP server.
 
 ## Layout
 
 ```
 app/gate.py      pixel-difference gate, levels, change box
-app/agent.py     tool loop: look, recall, history, generate_image, edit_image, build_from
+app/agent.py     tool loop: look, recall, history, generate_image, edit_image, computer, build_from
 app/pipeline.py  describe → recall → build / section edits, session story
 app/page.py      section markers and the edit protocol
 app/memory.py    the only module that talks to Cognee
 app/sessions.py  SQLite sessions and event log
 app/vision.py    model calls (Claude Agent SDK default; Codex, Gemini, AIsa)
 app/images.py    image generation (flux-dev) and photo edits (Codex)
+app/computer.py  OS control through freefall (off, dry run, live)
 app/server.py    FastAPI app, job runner and queue, sources
 ui/              studio UI and the click-to-edit script injected into previews
 data/            sample brand guide and sketch vocabulary (fictional)

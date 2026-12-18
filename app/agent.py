@@ -9,11 +9,14 @@ import json
 from pathlib import Path
 import time
 
-from app import images, memory, pipeline, sessions, vision
+import asyncio
+
+from app import computer, images, memory, pipeline, sessions, vision
 
 MAX_STEPS = 7
 MAX_IMAGES = 3
 _images = []  # images generated in the current run: (file, what it shows)
+_trigger = {}  # what started the current run
 
 TOOLS = [
     {"name": "look", "description": "Describe what one source shows right now (a vision call, "
@@ -33,6 +36,11 @@ TOOLS = [
      "latest frame or an earlier generated asset. Slow: about 1-2 minutes. Then call build_from.",
      "input_schema": {"source": "camera | screen | upload | assets/<file>", "instruction": "the change",
                       "name": "short-id like edited-photo"}},
+    {"name": "computer", "description": "Do something on this Mac (open an app, click, type, "
+     "fill a form) when the goal asks for an action on the computer rather than built output. "
+     "Runs freefall, which watches the screen and uses mouse and keyboard; the user decides "
+     "whether it is a dry run or live. Slow: up to a few minutes. Describe one concrete task.",
+     "input_schema": {"task": "what to do, e.g. 'open Safari and search for winter blend coffee'"}},
     {"name": "build_from", "description": "Produce or update the output from one source's latest "
      "frame. It looks at the frame itself. Put anything learned from other sources in notes. "
      "Ends the run.", "input_schema": {"source": "camera | screen | upload", "notes": "optional text"}},
@@ -49,6 +57,7 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
     """sources: {name: {"frame": path, "updated": time, "changed": time, "change": fraction}}."""
     steps = []
     _images.clear()
+    _trigger["gate"] = bool(trigger)
     sessions.log(session_id, "agent started", source=trigger,
                  detail={"goal": goal, "trigger": trigger or "you pressed Run"})
 
@@ -64,7 +73,8 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
             "Pick the source that serves the goal (e.g. a paper sketch on the camera for a "
             "website; a screen showing a reference or a document for context). If another "
             "source is live, you may look at it once for content (text, prices, references) to "
-            "pass in notes; then call build_from. Keep it short: every step costs time. "
+            "pass in notes; then call build_from. If the goal is an action on this computer, use "
+            "computer, then finish. Keep it short: every step costs time. "
             "Reply with JSON only: "
             '{"thought": "<one sentence>", "tool": "<name>", "args": {...}}'
         )
@@ -146,6 +156,14 @@ async def call_tool(tool, args, session_id, goal, sources, use_memory):
         file = images.edit(path, instruction, folder, args.get("name") or "edited")
         _images.append((file, f"{target} edited: {instruction[:120]}"))
         return f"saved assets/{file}"
+    if tool == "computer":
+        if computer.mode == "live" and _trigger.get("gate"):
+            # Its own clicks change the screen and would fire the gate again: a loop.
+            return {"mode": "live", "ok": False, "result": "refused: live OS actions run only when "
+                    "the user presses Run, never from the gate. Call finish."}
+        outcome = await asyncio.to_thread(computer.run, args.get("task") or "")
+        sessions.log(session_id, f"computer {outcome['mode']}", detail={"task": args.get("task"), **outcome})
+        return outcome
     if tool == "finish":
         return {"mode": "none", "note": args.get("reason", "nothing to do")}
 

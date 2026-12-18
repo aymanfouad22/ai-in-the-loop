@@ -175,6 +175,13 @@
       </select>
       <div id="gate-status-camera" class="gate-line muted">Camera: off.</div>
       <div id="gate-status-screen" class="gate-line muted">Screen: off.</div>
+      <h2>Control this Mac (freefall)</h2>
+      <select id="os-mode" title="Whether the agent's computer tool may act on this Mac">
+        <option value="off">Off: the agent never touches the Mac</option>
+        <option value="dry-run">Dry run: plans clicks on your screen, does nothing</option>
+        <option value="live">Live: real mouse and keyboard (Esc twice stops)</option>
+      </select>
+      <div id="os-status" class="gate-line muted">Sends, deletes, payments and passwords are always refused.</div>
       <h2>Last frame sent</h2>
       <img id="frame" alt="Last frame sent to the agent">
     </section>
@@ -233,6 +240,15 @@ async function post(url, body, isForm = false) {
   }
   poll();
 }
+
+$("os-mode").addEventListener("change", async (event) => {
+  const mode = event.target.value;
+  if (mode === "live" && !confirm("Live mode lets the agent move your mouse and type on this Mac. Press Esc twice to stop it. Turn it on?")) {
+    poll();
+    return;
+  }
+  await post("/computer/mode", { mode });
+});
 
 // --- camera orientation: the preview and every frame sent are turned the same way -----------
 const ORIENT = { normal: [1, 1], flip: [-1, -1], mirror: [-1, 1] };  // [scaleX, scaleY]
@@ -476,6 +492,10 @@ async function poll() {
   const state = await fetch("/state").then((r) => r.json()).catch(() => null);
   if (!state) return;
   busy = state.busy;
+  if (state.computer) {
+    $("os-mode").value = state.computer.mode;
+    if (!state.computer.installed) $("os-status").textContent = "freefall is not installed (see README).";
+  }
   const status = $("status");
   status.className = state.busy ? "busy" : (state.error ? "error" : "");
   status.textContent = state.busy ? `Working: ${state.job}… ${state.elapsed || 0}s${state.queued ? ` · ${state.queued} waiting` : ""}`

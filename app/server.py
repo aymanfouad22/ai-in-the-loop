@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from app import agent, memory, pipeline, sessions
+from app import agent, computer, memory, pipeline, sessions
 from app.gate import LEVELS, Gate, highlight
 from app.memory import ROOT
 from app.scenes import SCENES
@@ -136,6 +136,7 @@ def state():
     snapshot["session"] = current["id"]
     snapshot["goal"] = current["goal"]
     snapshot["sources"] = sorted(sources)
+    snapshot["computer"] = {"mode": computer.mode, "installed": computer.available()}
     snapshot["objects"] = [
         {"scene": scene, "id": object_id, "summary": summary}
         for scene, object_id, summary in (pipeline.list_objects() if current["id"] else [])
@@ -310,11 +311,26 @@ def gate_reset():
 def run_agent():
     """The user pressed Run: the agent reasons over the live sources toward the session goal."""
     session_id = need_session()
-    if not sources:
+    if not sources and computer.mode == "off":
         raise HTTPException(400, "No live source yet: start the camera or share the screen.")
     goal = current["goal"]
     return logged("reasoning over your sources", session_id,
                   lambda: agent.run(session_id, goal, dict(sources), use_memory=True))
+
+
+class ComputerMode(BaseModel):
+    mode: str
+
+
+@app.post("/computer/mode")
+def set_computer_mode(body: ComputerMode):
+    """Only the user sets this: off, dry-run (plans, injects nothing) or live (real input)."""
+    if body.mode not in computer.MODES:
+        raise HTTPException(400, f"mode must be one of {computer.MODES}")
+    computer.mode = body.mode
+    if current["id"]:
+        sessions.log(current["id"], f"OS control: {body.mode}")
+    return {"mode": computer.mode}
 
 
 @app.post("/say")
