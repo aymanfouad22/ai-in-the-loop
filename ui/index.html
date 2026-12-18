@@ -94,6 +94,8 @@
   /* sources */
   video, #frame { width: 100%; border-radius: 12px; background: var(--soft); display: block; aspect-ratio: 4/3; object-fit: cover; }
   video[hidden] { display: none; }
+  .camera-wrap { position: relative; }
+  #hand-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #frame { object-fit: contain; max-height: 200px; }
   .gate-line { font-size: 12.5px; padding: 6px 10px; border-radius: 10px; background: var(--soft); }
 
@@ -146,7 +148,10 @@
     </section>
 
     <section class="tab" id="tab-sources">
-      <video id="camera" autoplay playsinline muted></video>
+      <div class="camera-wrap">
+        <video id="camera" autoplay playsinline muted></video>
+        <canvas id="hand-overlay"></canvas>
+      </div>
       <video id="screen" autoplay playsinline muted hidden></video>
       <div class="row">
         <button id="start-camera">Start camera</button>
@@ -175,6 +180,19 @@
       </select>
       <div id="gate-status-camera" class="gate-line muted">Camera: off.</div>
       <div id="gate-status-screen" class="gate-line muted">Screen: off.</div>
+      <h2>Hand control</h2>
+      <select id="hand-mode" title="Point with your index finger to move the cursor, pinch to drag, four fingers to switch desktop">
+        <option value="off">Off</option>
+        <option value="show">Show only: track my hand here, no mouse</option>
+        <option value="on">On: my finger moves the real cursor</option>
+      </select>
+      <label class="check"><input type="checkbox" id="hand-mirror" checked> Mirror (camera faces me)</label>
+      <div id="hand-status" class="gate-line muted">Point = cursor · pinch = drag · hold still = mark for the agent · four fingers + slide = switch desktop.</div>
+      <div id="hand-access" class="gate-line" hidden>Grant Accessibility to the app that started the server (System Settings → Privacy &amp; Security → Accessibility), then restart it.</div>
+      <div id="hand-task-box" hidden>
+        <div id="hand-marked" class="gate-line"></div>
+        <div class="row"><input type="text" id="hand-task" style="flex:1" placeholder="e.g. move this file to the Desktop"><button id="hand-task-send">Do it</button></div>
+      </div>
       <h2>Control this Mac (freefall)</h2>
       <select id="os-mode" title="Whether the agent's computer tool may act on this Mac">
         <option value="off">Off: the agent never touches the Mac</option>
@@ -305,6 +323,7 @@ function gateTick(source) {
   const video = $(source), status = $("gate-status-" + source);
   if (!video.srcObject) { status.textContent = `${source}: off.`; return; }
   if (!$("auto").checked) { status.textContent = `${source}: live, gate off.`; return; }
+  if (source === "camera" && window.handActive) { status.textContent = "camera: hand control on, gate paused."; return; }
   if (gatePending[source] || !video.videoWidth) return;
   const canvas = document.createElement("canvas");
   canvas.width = 960; canvas.height = Math.round(960 * video.videoHeight / video.videoWidth);
@@ -492,6 +511,10 @@ async function poll() {
   const state = await fetch("/state").then((r) => r.json()).catch(() => null);
   if (!state) return;
   busy = state.busy;
+  if (state.hand) {
+    if (document.activeElement !== $("hand-mode")) $("hand-mode").value = state.hand.mode;
+    $("hand-access").hidden = !(state.hand.mode === "on" && !state.hand.accessibility);
+  }
   if (state.computer) {
     $("os-mode").value = state.computer.mode;
     if (!state.computer.installed) $("os-status").textContent = "freefall is not installed (see README).";
@@ -517,5 +540,6 @@ async function poll() {
 loadSessions();
 setInterval(poll, 1500);
 </script>
+<script type="module" src="/hand.js"></script>
 </body>
 </html>

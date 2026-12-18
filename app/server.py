@@ -14,18 +14,19 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from app import agent, computer, memory, pipeline, sessions
+from app import agent, computer, hand, memory, pipeline, sessions
 from app.gate import LEVELS, Gate, highlight
 from app.memory import ROOT
 from app.scenes import SCENES
 
 UI_FILE = ROOT / "ui" / "index.html"
 EDITOR_FILE = ROOT / "ui" / "editor.js"
+HAND_FILE = ROOT / "ui" / "hand.js"
 CAPTURES = ROOT / "captures"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -80,6 +81,11 @@ class Instruction(BaseModel):
 class ObjectEdit(BaseModel):
     id: str
     text: str
+
+
+@app.get("/hand.js")
+def hand_script():
+    return FileResponse(HAND_FILE, media_type="text/javascript")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -137,6 +143,7 @@ def state():
     snapshot["goal"] = current["goal"]
     snapshot["sources"] = sorted(sources)
     snapshot["computer"] = {"mode": computer.mode, "installed": computer.available()}
+    snapshot["hand"] = {"mode": hand.mode, **hand.ready(), "marked": hand.marked}
     snapshot["objects"] = [
         {"scene": scene, "id": object_id, "summary": summary}
         for scene, object_id, summary in (pipeline.list_objects() if current["id"] else [])
@@ -331,6 +338,70 @@ def set_computer_mode(body: ComputerMode):
     if current["id"]:
         sessions.log(current["id"], f"OS control: {body.mode}")
     return {"mode": computer.mode}
+
+
+# WebSockets skip CORS: without this check any website open in the browser could move the mouse.
+ALLOWED_ORIGINS = {"http://127.0.0.1:8000", "http://localhost:8000"}
+
+
+class HandMode(BaseModel):
+    mode: str
+
+
+@app.post("/hand/mode")
+def set_hand_mode(body: HandMode):
+    """Only the user sets this: off, show (pointer in the studio only) or on (real OS events)."""
+    if body.mode not in hand.MODES:
+        raise HTTPException(400, f"mode must be one of {hand.MODES}")
+    hand.release()
+    hand.mode = body.mode
+    if current["id"]:
+        sessions.log(current["id"], f"hand control: {body.mode}")
+    return {"mode": hand.mode, **hand.ready()}
+
+
+@app.websocket("/hand")
+async def hand_socket(socket: WebSocket):
+    """Gesture messages from the browser's hand tracker, about 30 a second."""
+    if socket.headers.get("origin") not in ALLOWED_ORIGINS:  # only our own page may drive the mouse
+        await socket.close(code=1008)
+        return
+    await socket.accept()
+    try:
+        while True:
+            message = await socket.receive_json()
+            if not isinstance(message, dict):
+                continue
+            done = hand.handle(message)
+            if done.get("marked") or done.get("switched"):
+                await socket.send_json(done)
+    except (WebSocketDisconnect, ValueError):
+        pass
+    finally:
+        hand.release()
+
+
+class HandTask(BaseModel):
+    text: str
+
+
+@app.post("/hand/task")
+def hand_task(body: HandTask):
+    """The user pointed at something and says what to do with it: freefall does it there."""
+    session_id = need_session()
+    where = hand.marked_text()
+    if not where:
+        raise HTTPException(400, "Point at something and hold still first.")
+    if computer.mode == "off":
+        raise HTTPException(400, "Turn on Control this Mac (dry run or live) first.")
+    task = f"At {where}: {body.text.strip()[:400]}"
+    sessions.log(session_id, "pointed task", detail={"task": task, "point": hand.marked})
+
+    async def do():
+        outcome = await asyncio.to_thread(computer.run, task)
+        sessions.log(session_id, f"computer {outcome['mode']}", detail={"task": task, **outcome})
+        return {"mode": "none", "note": outcome["result"]}
+    return logged("doing it where you pointed", session_id, do, queue=True)
 
 
 @app.post("/say")

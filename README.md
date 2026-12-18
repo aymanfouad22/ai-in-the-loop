@@ -127,6 +127,26 @@ never the model:
   input is closed, so anything freefall asks about first (sending, deleting, paying, passwords,
   quitting an app) is refused.
 
+### Hand control
+
+The camera can also be a pointer. The studio runs MediaPipe's hand tracker in the browser (21
+landmarks, about 30 fps), reads the gesture and sends it over a local WebSocket; the server posts
+macOS mouse and key events (Quartz).
+
+| Gesture | Does |
+|---|---|
+| Index finger only | the cursor follows your fingertip |
+| Pinch (thumb + index) | press and drag (move files, windows); open to drop |
+| Point and hold still 1.2 s | marks that spot; type what the agent should do there and freefall does it |
+| Four fingers, slide left or right | switch desktop (Ctrl+Left / Ctrl+Right, like the trackpad) |
+
+Pick a mode under **Sources → Hand control**: **Off**, **Show only** (tracked in the studio, no
+mouse) or **On** (real cursor, after a confirmation). The dashed box on the camera is the part
+of the image that maps to the whole screen. While hand control is on, the camera's gate is
+paused so moving your hand does not wake the agent. Losing the hand, or half a second without a
+message, always releases a held button. The WebSocket accepts only this app's own origin, so no
+other website can drive the mouse. Grant **Accessibility** to the app that starts the server.
+
 ## Measured
 
 | Step | Time |
@@ -167,7 +187,8 @@ Scan results:
 - teach, correct and forget;
 - sessions with full logs;
 - generated images and real photo edits;
-- actions on this Mac through freefall (dry run and live).
+- actions on this Mac through freefall (dry run and live);
+- hand control: point, pinch-drag, point-and-tell, four-finger desktop switch.
 
 **Next:**
 - whiteboard → slides;
@@ -185,7 +206,8 @@ app/sessions.py  SQLite sessions and event log
 app/vision.py    model calls (Claude Agent SDK default; Codex, Gemini, AIsa)
 app/images.py    image generation (flux-dev) and photo edits (Codex)
 app/computer.py  OS control through freefall (off, dry run, live)
+app/hand.py      gestures → macOS pointer and key events (Quartz)
 app/server.py    FastAPI app, job runner and queue, sources
-ui/              studio UI and the click-to-edit script injected into previews
+ui/              studio UI, hand tracker (hand.js), click-to-edit script for previews
 data/            sample brand guide and sketch vocabulary (fictional)
 ```
