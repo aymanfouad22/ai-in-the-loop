@@ -432,9 +432,12 @@ def hand_task(body: HandTask):
 @app.post("/say")
 def say(body: Instruction):
     session_id = need_session()
-    sessions.log(session_id, "instruction", detail={"text": body.text.strip()})
-    return logged("following your instruction", session_id,
-                  lambda: pipeline.run(None, instruction=body.text.strip(), session_id=session_id), queue=True)
+    text = body.text.strip()[:2000]
+    sessions.log(session_id, "instruction", detail={"text": text})
+    goal = current["goal"]
+    # The lead reads it first: it answers, or hands the work to the camera or screen agent.
+    return logged("the lead is on it", session_id,
+                  lambda: agent.run(session_id, goal, dict(sources), message=text), queue=True)
 
 
 @app.post("/edit")

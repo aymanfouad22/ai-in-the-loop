@@ -49,11 +49,18 @@ grayscale, resized to 160×120 and blurred; a pixel counts as changed above Δ30
 | Medium | 1.5% | 1.5 s | normal sketching |
 | High | 4% | 2.5 s | whiteboards, shaky cameras |
 
-**The agent.** It is given the goal, the session's story so far and the live sources, then calls
-MCP-style tools (name, description, input schema): `look(source)`, `recall(question)`,
-`history()`, `generate_image(prompt)`, `edit_image(source, instruction)`, `computer(task)`,
-`build_from(source, notes)`, `finish(reason)`. It is
-bounded to 7 steps, with a safe default, and every thought and call is logged and shown live.
+**The agents: a lead and two specialists.** You talk to the **lead**. It reads what happened
+(your message, a gate change, Run) and either answers you, or hands one concrete task to a
+specialist and reports back:
+- **camera agent**: outputs from the camera or uploads. A website, app or game from a doodle,
+  generated and edited images, changes in words. Tools: `look`, `recall`, `history`,
+  `generate_image`, `edit_image`, `build_from`, `edit_output`, `finish`.
+- **screen agent**: reads the screen and acts on this Mac through freefall, including at a spot
+  you pointed at with hand control. Tools: `look`, `recall`, `history`, `computer`, `finish`.
+
+Tools are MCP-style (name, description, input schema), called one at a time with JSON. Each agent
+only sees its own tools; a specialist is bounded to 7 steps and the lead to 4, with safe defaults,
+and every thought and call is logged and shown live in the chat.
 
 Real trace, with a sketch on the camera and notes on the screen:
 `look(screen)` → `look(camera)` → `build_from(camera, notes: "Hero headline is 'Winter Blend is here', price is '$18 per bag'")`.
@@ -269,7 +276,7 @@ Scan results:
 
 ```
 app/gate.py      pixel-difference gate, levels, change box
-app/agent.py     tool loop: look, recall, history, generate_image, edit_image, computer, build_from
+app/agent.py     the lead and the camera / screen agents, and their tools
 app/pipeline.py  describe → recall → build / section edits, session story
 app/page.py      section markers and the edit protocol
 app/memory.py    the only module that talks to Cognee

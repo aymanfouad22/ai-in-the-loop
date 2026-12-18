@@ -1,19 +1,25 @@
-"""The agent: given the session goal, it reasons about which source to use and acts through tools.
+"""The agents: a lead that talks to the user and hands work to two specialists.
 
-Tools are described MCP-style (name, description, input schema) and called by the model one
-at a time with JSON. Every step (thought, tool, args, result) goes into the session log.
-Sources are whatever the user has live: the camera, the screen, uploads.
+- lead: the user's first contact. Reads what happened (a message, a gate change, Run) and either
+  answers the user, or delegates a task to a specialist, then reports back.
+- camera agent: outputs from what the camera (or an upload) shows: a website or app from a doodle,
+  generated and edited images, changes to the output.
+- screen agent: reads the screen and acts on this Mac (freefall), including at a spot the user
+  pointed at with hand control.
+
+Tools are described MCP-style (name, description, input schema) and called by the model one at a
+time with JSON. Every step (agent, thought, tool, args, result) goes into the session log.
 """
 
+import asyncio
 import json
 from pathlib import Path
 import time
 
-import asyncio
+from app import computer, hand, images, memory, pipeline, sessions, vision
 
-from app import computer, images, memory, pipeline, sessions, vision
-
-MAX_STEPS = 7
+MAX_STEPS = 7        # per specialist task
+LEAD_STEPS = 4
 MAX_IMAGES = 3
 _images = []  # images generated in the current run: (file, what it shows)
 _trigger = {}  # what started the current run
@@ -44,63 +50,167 @@ TOOLS = [
     {"name": "build_from", "description": "Produce or update the output from one source's latest "
      "frame. It looks at the frame itself. Put anything learned from other sources in notes. "
      "Ends the run.", "input_schema": {"source": "camera | screen | upload", "notes": "optional text"}},
+    {"name": "edit_output", "description": "Change the existing output by words alone (no new "
+     "drawing), e.g. 'make the header darker'. Ends the task.", "input_schema": {"instruction": "the change"}},
     {"name": "finish", "description": "Stop without producing anything (nothing relevant "
-     "changed). Ends the run.", "input_schema": {"reason": "text"}},
+     "changed). Ends the task.", "input_schema": {"reason": "text"}},
+]
+
+TEAM = {
+    "camera": {
+        "role": "You are the camera agent. You turn what the camera or an upload shows (paper "
+                "sketches, doodles, whiteboards, photos) into the output: a website, an app or a "
+                "game, and real images for it.",
+        "tools": ["look", "recall", "history", "generate_image", "edit_image", "build_from", "edit_output", "finish"],
+        "ends": {"build_from", "edit_output", "finish"},
+    },
+    "screen": {
+        "role": "You are the screen agent. You read what is on the shared screen and act on this "
+                "Mac through the computer tool (open apps, click, type, move files).",
+        "tools": ["look", "recall", "history", "computer", "finish"],
+        "ends": {"computer", "finish"},
+    },
+}
+
+LEAD_TOOLS = [
+    {"name": "delegate", "description": "Give one specialist one concrete task and wait for its "
+     "result. camera: outputs from the camera or uploads (website/app from a doodle, images, "
+     "changes to the output). screen: reading the screen and acting on this Mac.",
+     "input_schema": {"agent": "camera | screen", "task": "what to do, in one or two sentences"}},
+    {"name": "reply", "description": "Say something to the user in the chat: answer a question, "
+     "ask what they mean, or report what the team did.", "input_schema": {"text": "the message"}},
+    {"name": "history", "description": "The last events of this session.", "input_schema": {}},
+    {"name": "finish", "description": "Stop: nothing (more) to do.", "input_schema": {"reason": "text"}},
 ]
 
 
-def tool_list():
-    return "\n".join(f"- {t['name']}({json.dumps(t['input_schema'])}): {t['description']}" for t in TOOLS)
 
 
-async def run(session_id, goal, sources, trigger=None, use_memory=True):
-    """sources: {name: {"frame": path, "updated": time, "changed": time, "change": fraction}}."""
-    steps = []
+def tool_list(names=None, tools=None):
+    tools = tools or [t for t in TOOLS if names is None or t["name"] in names]
+    return "\n".join(f"- {t['name']}({json.dumps(t['input_schema'])}): {t['description']}" for t in tools)
+
+
+def _ask(prompt):
+    """One tool choice from the model (AGENT_BACKEND). Returns (call dict, backend)."""
+    backend = vision.agent_backend()
+    try:
+        return vision.ask_json(prompt, max_tokens=400, backend=backend), backend
+    except Exception as error:  # a reply that is not JSON: the caller uses its default
+        return {"thought": f"(could not read the model's reply: {error})"}, backend
+
+
+def why(trigger, message):
+    if message:
+        return f'the user wrote to you: "{message}"'
+    return f"the gate saw a settled change on the {trigger}" if trigger else "the user pressed Run"
+
+
+async def run(session_id, goal, sources, trigger=None, use_memory=True, message=None):
+    """The lead. sources: {name: {"frame", "updated", "changed", "change"}}; message: the user's
+    chat message when they wrote one. Returns the last specialist result (or the lead's reply)."""
     _images.clear()
-    _trigger["gate"] = bool(trigger)
+    _trigger["gate"] = bool(trigger) and not message
     sessions.log(session_id, "agent started", source=trigger,
-                 detail={"goal": goal, "trigger": trigger or "you pressed Run"})
+                 detail={"goal": goal, "trigger": why(trigger, message)})
+    steps, last = [], {"mode": "none", "note": "nothing to do"}
+    pointed = hand.marked_text()
+    for _ in range(LEAD_STEPS):
+        prompt = (
+            "You lead a small team of agents working for the user, and you are the one who talks "
+            "to the user.\n"
+            f"The session goal: {goal}\n"
+            f"Why you are running: {why(trigger, message)}\n\n"
+            f"{pipeline.story_text()}"
+            f"Live sources: {json.dumps(source_summary(sources))}\n"
+            + (f"The user is pointing at: {pointed}\n" if pointed else "")
+            + f"\nYour tools:\n{tool_list(tools=LEAD_TOOLS)}\n\n"
+            f"Steps so far:\n{json.dumps(steps, indent=1) if steps else 'none'}\n\n"
+            "Decide quickly. Work for an output (website, app, images, changes to them) goes to "
+            "camera; actions on the Mac go to screen. A camera change usually means new drawing "
+            "for the camera agent. If the user asked a question or it is unclear what they want, "
+            "reply instead of guessing. After a delegated task is done, finish, or reply once if "
+            "the user wrote to you. Reply with JSON only: "
+            '{"thought": "<one sentence>", "tool": "<name>", "args": {...}}'
+        )
+        call, backend = _ask(prompt)
+        tool, args = call.get("tool"), call.get("args") or {}
+        if tool not in {t["name"] for t in LEAD_TOOLS}:
+            if steps:  # already did something: stop
+                tool, args = "finish", {"reason": "done"}
+            else:      # the old default: the camera agent works on the most recent source
+                tool, args = "delegate", {"agent": "camera", "task": message or "update the output from the latest frame"}
+            call["thought"] = (call.get("thought") or "") + " (no valid choice; using the default)"
 
+        if tool == "delegate":
+            name = args.get("agent") if args.get("agent") in TEAM else "camera"
+            result = await run_specialist(name, args.get("task") or goal, session_id, goal, sources,
+                                          trigger, use_memory)
+            last = result
+            outcome = short(result)
+        elif tool == "reply":
+            text = (args.get("text") or "").strip()[:1500]
+            sessions.log(session_id, "lead says", detail={"text": text})
+            last = {"mode": "none", "note": text}
+            outcome = "said to the user"
+        elif tool == "history":
+            outcome = [f"{e['kind']} {e['source'] or ''}".strip() for e in sessions.events(session_id, 15)]
+        else:
+            outcome = args.get("reason", "done")
+        step = {"agent": "lead", "thought": call.get("thought", ""), "tool": tool, "args": args,
+                "result": outcome, "backend": backend}
+        steps.append(step)
+        sessions.log(session_id, f"lead: {tool}", source=args.get("agent"), detail=step)
+        if tool in ("finish", "reply"):  # a reply ends the turn: the user writes again to continue
+            break
+    return {**last, "lead_steps": steps}
+
+
+async def run_specialist(name, task, session_id, goal, sources, trigger=None, use_memory=True):
+    """One specialist works on one task with its own tools."""
+    member = TEAM[name]
+    steps = []
+    pointed = hand.marked_text() if name == "screen" else None
+    sessions.log(session_id, f"{name} agent started", detail={"task": task})
     for _ in range(MAX_STEPS):
         prompt = (
-            "You are an agent that turns what the user is working on into digital output.\n"
+            f"{member['role']}\n"
             f"The session goal: {goal}\n"
-            f"Why you are running: {f'the gate saw a settled change on the {trigger}' if trigger else 'the user asked you to run'}\n\n"
+            f"Your task from the lead: {task}\n\n"
             f"{pipeline.story_text()}"
-            f"Live sources: {json.dumps(source_summary(sources))}\n\n"
-            f"Tools:\n{tool_list()}\n\n"
+            f"Live sources: {json.dumps(source_summary(sources))}\n"
+            + (f"The user is pointing at: {pointed}\n" if pointed else "")
+            + f"\nTools:\n{tool_list(member['tools'])}\n\n"
             f"Steps so far:\n{json.dumps(steps, indent=1) if steps else 'none'}\n\n"
-            "Pick the source that serves the goal (e.g. a paper sketch on the camera for a "
-            "website; a screen showing a reference or a document for context). If another "
-            "source is live, you may look at it once for content (text, prices, references) to "
-            "pass in notes; then call build_from. If the goal is an action on this computer, use "
-            "computer, then finish. Keep it short: every step costs time. "
+            "Pick the source that serves the task. You may look at another live source once for "
+            "context to pass in notes. Keep it short: every step costs time. "
             "Reply with JSON only: "
             '{"thought": "<one sentence>", "tool": "<name>", "args": {...}}'
         )
-        try:
-            backend = vision.agent_backend()
-            call = vision.ask_json(prompt, max_tokens=400, backend=backend)
-        except Exception as error:  # a reply that is not JSON: stop reasoning, use the default
-            call = {"thought": f"(could not read the model's reply: {error})"}
+        call, backend = _ask(prompt)
         tool, args = call.get("tool"), call.get("args") or {}
-        if tool not in {t["name"] for t in TOOLS}:
-            tool, args = "build_from", {"source": default_source(sources, trigger)}
-            call["thought"] = (call.get("thought") or "") + " (no valid tool; using the most recent source)"
-
+        if tool not in member["tools"]:
+            tool, args = _default(name, sources, trigger, task)
+            call["thought"] = (call.get("thought") or "") + " (no valid tool; using the default)"
         result = await call_tool(tool, args, session_id, goal, sources, use_memory)
-        step = {"thought": call.get("thought", ""), "tool": tool, "args": args, "result": short(result),
-                "backend": backend}
+        step = {"agent": name, "thought": call.get("thought", ""), "tool": tool, "args": args,
+                "result": short(result), "backend": backend}
         steps.append(step)
         sessions.log(session_id, f"tool: {tool}", source=args.get("source"), detail=step)
-        if tool in ("build_from", "finish"):
-            return {**(result if isinstance(result, dict) else {}), "agent_steps": steps}
-
-    # Out of steps: build from the most relevant source anyway.
-    result = await call_tool("build_from", {"source": default_source(sources, trigger)},
-                             session_id, goal, sources, use_memory)
+        if tool in member["ends"]:
+            return {**(result if isinstance(result, dict) else {"mode": "none", "note": str(result)}),
+                    "agent_steps": steps}
+    tool, args = _default(name, sources, trigger, task)
+    result = await call_tool(tool, args, session_id, goal, sources, use_memory)
     return {**(result if isinstance(result, dict) else {"mode": "none", "note": str(result)}),
             "agent_steps": steps}
+
+
+def _default(name, sources, trigger, task):
+    """What a specialist does when the model gives no valid tool (or runs out of steps)."""
+    if name == "camera" and sources:
+        return "build_from", {"source": default_source(sources, trigger)}
+    return "finish", {"reason": f"could not decide how to do: {task}"}
 
 
 async def call_tool(tool, args, session_id, goal, sources, use_memory):
@@ -167,6 +277,17 @@ async def call_tool(tool, args, session_id, goal, sources, use_memory):
         outcome = await asyncio.to_thread(computer.run, args.get("task") or "")
         sessions.log(session_id, f"computer {outcome['mode']}", detail={"task": args.get("task"), **outcome})
         return outcome
+    if tool == "edit_output":
+        instruction = (args.get("instruction") or "").strip()
+        if not instruction:
+            return "error: say what to change"
+        try:
+            record = await pipeline.run(None, instruction=instruction, use_memory=use_memory, session_id=session_id)
+        except ValueError as error:  # nothing built yet
+            return f"error: {error}"
+        sessions.log(session_id, f"output {record['mode']}", detail={
+            k: record.get(k) for k in ("mode", "scene", "edits", "note", "timings")})
+        return record
     if tool == "finish":
         return {"mode": "none", "note": args.get("reason", "nothing to do")}
 

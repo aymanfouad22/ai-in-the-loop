@@ -78,6 +78,7 @@
   .log .tool { background: color-mix(in srgb, #8f6bff 10%, var(--panel)); }
   .log .gate { background: color-mix(in srgb, #1f9d55 10%, var(--panel)); }
   .log .error { background: color-mix(in srgb, #d64545 12%, var(--panel)); color: var(--bad); }
+  .log .lead { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; font-size: 14px; }
   .log .me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-radius: 14px 14px 4px 14px; }
   .log time { display: block; font-size: 10.5px; opacity: .6; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
   details.card { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
@@ -143,7 +144,7 @@
         <details class="card"><summary>Memory used</summary><div id="memories" class="muted">Nothing yet.</div></details>
       </div>
       <div class="composer">
-        <input type="text" id="say" placeholder="Ask for a change… e.g. add a score counter">
+        <input type="text" id="say" placeholder="Talk to the lead… e.g. make the header darker, or open Safari">
         <button id="say-send">Send</button>
       </div>
     </section>
@@ -409,10 +410,15 @@ async function loadLog() {
   const log = $("log");
   log.classList.remove("muted");
   const mine = ["session started", "instruction", "part edited", "taught", "corrected", "goal changed"];
-  log.replaceChildren(...events.map((e) => {
+  log.replaceChildren(...events.filter((e) => e.kind !== "lead: reply").map((e) => {
     const d = e.detail || {};
-    const kind = mine.includes(e.kind) ? "me" : e.kind.startsWith("tool") ? "tool" : e.kind === "gate fired" ? "gate" : e.kind === "error" ? "error" : "";
-    const text = d.thought ? `${e.kind}${e.source ? " (" + e.source + ")" : ""}: ${d.thought}`
+    const kind = mine.includes(e.kind) ? "me" : e.kind === "lead says" ? "lead"
+      : e.kind.startsWith("tool") || e.kind.startsWith("lead:") ? "tool" : e.kind === "gate fired" ? "gate" : e.kind === "error" ? "error" : "";
+    const who = d.agent ? `[${d.agent}] ` : "";
+    const text = e.kind === "lead says" ? d.text
+      : e.kind === "lead: delegate" ? `[lead] → ${(d.args || {}).agent} agent: ${(d.args || {}).task || ""}`
+      : d.thought ? `${who}${e.kind}${e.source ? " (" + e.source + ")" : ""}: ${d.thought}`
+      : e.kind.endsWith("agent started") && d.task ? `${e.kind}: ${d.task}`
       : `${e.kind}${e.source ? " (" + e.source + ")" : ""}${d.goal ? ": " + d.goal : ""}${d.change ? " " + (d.change * 100).toFixed(1) + "%" : ""}${d.text ? ": " + d.text : ""}${d.error ? ": " + d.error : ""}${d.note ? " · " + d.note : ""}`;
     const row = el("div", { class: kind });
     row.append(el("time", {}, new Date(e.time * 1000).toLocaleTimeString()), document.createTextNode(text));
