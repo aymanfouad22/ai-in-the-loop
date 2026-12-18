@@ -97,8 +97,10 @@ Open http://127.0.0.1:8000:
 
 - **Models:** vision, the agent and builds use the **Claude Agent SDK** on your own Claude Code
   sign-in (no API key). `AI_BACKEND` switches the backend: `codex` (ChatGPT through the Codex
-  CLI), `gemini` (Gemini CLI; run `gemini` once and sign in with Google first) or `aisa` (the
-  AIsa gateway).
+  CLI), `gemini` (Gemini CLI; run `gemini` once and sign in with Google first), `aisa` (the
+  AIsa gateway) or `asi1` (ASI:One, Fetch.ai's model, with `ASI1_API_KEY`). `AGENT_BACKEND=asi1`
+  lets ASI:One drive only the agent's tool choices while vision and builds keep `AI_BACKEND`;
+  calls with an image never go to ASI:One. Each agent step in the session log names its backend.
 - **Images:** `generate_image` makes new images with AIsa `flux-dev` (text-to-image, free).
   `edit_image` makes real photo edits (change one thing, keep everything else identical) with
   ChatGPT's image model through the Codex CLI; it needs `codex` installed and signed in.

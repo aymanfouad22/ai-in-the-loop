@@ -79,7 +79,8 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
             '{"thought": "<one sentence>", "tool": "<name>", "args": {...}}'
         )
         try:
-            call = vision.ask_json(prompt, max_tokens=400)
+            backend = vision.agent_backend()
+            call = vision.ask_json(prompt, max_tokens=400, backend=backend)
         except Exception as error:  # a reply that is not JSON: stop reasoning, use the default
             call = {"thought": f"(could not read the model's reply: {error})"}
         tool, args = call.get("tool"), call.get("args") or {}
@@ -88,7 +89,8 @@ async def run(session_id, goal, sources, trigger=None, use_memory=True):
             call["thought"] = (call.get("thought") or "") + " (no valid tool; using the most recent source)"
 
         result = await call_tool(tool, args, session_id, goal, sources, use_memory)
-        step = {"thought": call.get("thought", ""), "tool": tool, "args": args, "result": short(result)}
+        step = {"thought": call.get("thought", ""), "tool": tool, "args": args, "result": short(result),
+                "backend": backend}
         steps.append(step)
         sessions.log(session_id, f"tool: {tool}", source=args.get("source"), detail=step)
         if tool in ("build_from", "finish"):

@@ -1,4 +1,4 @@
-"""The only module that talks to the language/vision model (through AIsa)."""
+"""The only module that talks to the language/vision models (Claude, ChatGPT, Gemini, AIsa, ASI:One)."""
 
 import base64
 import io
@@ -84,6 +84,30 @@ def _ask_claude(prompt, image_path, max_tokens):
 # (no API key). Other backends: AI_BACKEND=codex (ChatGPT via the Codex CLI), gemini (Gemini CLI),
 # aisa (the AIsa gateway).
 AI_BACKEND = os.environ.get("AI_BACKEND", "claude-sdk")
+BACKENDS = ("claude-sdk", "codex", "gemini", "aisa", "asi1")
+
+# ASI:One, Fetch.ai's model (OpenAI-compatible). Text only here: image support is not confirmed,
+# so calls with an image go to claude-sdk instead.
+ASI1_CHAT_URL = "https://api.asi1.ai/v1/chat/completions"
+_warned = set()
+
+
+def choose_backend(image_path=None, backend=None):
+    """Which backend serves this call. backend: an explicit choice (e.g. AGENT_BACKEND)."""
+    chosen = backend or os.environ.get("AI_BACKEND", "claude-sdk")
+    if chosen not in BACKENDS:
+        chosen = "claude-sdk"
+    if chosen == "asi1" and image_path:
+        if "asi1-image" not in _warned:
+            _warned.add("asi1-image")
+            print("ASI:One image support is not confirmed: calls with an image use claude-sdk.")
+        return "claude-sdk"
+    return chosen
+
+
+def agent_backend():
+    """The backend that drives the agent's tool choices (AGENT_BACKEND, default AI_BACKEND)."""
+    return choose_backend(backend=os.environ.get("AGENT_BACKEND") or None)
 SDK_MODEL = os.environ.get("CLAUDE_SDK_MODEL")  # None = the account's default model
 
 
@@ -188,35 +212,40 @@ def _ask_gemini(prompt, image_path):
         return result.stdout
 
 
-def ask(prompt, image_path=None, model=None, max_tokens=2000):
+def ask(prompt, image_path=None, model=None, max_tokens=2000, backend=None):
     """Send a prompt (and optionally one image) to the model, return its text reply."""
-    if AI_BACKEND == "codex" and not model:
+    if model:  # an explicit AIsa model name (Cognee and a few callers use this)
+        return _ask_openai_compatible(AISA_CHAT_URL, "AISA_API_TOKEN", model, prompt, image_path, max_tokens)
+    chosen = choose_backend(image_path, backend)
+    if chosen == "codex":
         return _ask_codex(prompt, image_path)
-    if AI_BACKEND == "gemini" and not model:
+    if chosen == "gemini":
         return _ask_gemini(prompt, image_path)
-    if AI_BACKEND == "claude-sdk" and not model:
+    if chosen == "asi1":
+        return _ask_openai_compatible(ASI1_CHAT_URL, "ASI1_API_KEY", os.environ.get("ASI1_MODEL", "asi1"),
+                                      prompt, None, max_tokens)
+    if chosen == "claude-sdk":
         return _ask_claude_sdk(prompt, image_path, max_tokens)
-    if USE_CLAUDE and not model:
+    if USE_CLAUDE:
         return _ask_claude(prompt, image_path, max_tokens)
+    return _ask_openai_compatible(AISA_CHAT_URL, "AISA_API_TOKEN", VISION_MODEL if image_path else TEXT_MODEL,
+                                  prompt, image_path, max_tokens)
+
+
+def _ask_openai_compatible(url, key_name, model, prompt, image_path, max_tokens):
+    """A chat-completions call (AIsa, ASI:One) with urllib: no extra dependency, one retry."""
     content = [{"type": "text", "text": prompt}]
     if image_path:
         content.append({"type": "image_url", "image_url": {"url": _image_data_url(image_path)}})
-    body = {
-        "model": model or (VISION_MODEL if image_path else TEXT_MODEL),
-        "max_tokens": max_tokens,
-        "messages": [{"role": "user", "content": content}],
-    }
+    body = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": content}]}
     request = urllib.request.Request(
-        AISA_CHAT_URL,
+        url,
         data=json.dumps(body).encode(),
-        headers={
-            "Authorization": f"Bearer {os.environ.get('AISA_API_TOKEN', '')}",
-            "Content-Type": "application/json",
-        },
+        headers={"Authorization": f"Bearer {os.environ.get(key_name, '')}", "Content-Type": "application/json"},
     )
     for attempt in (1, 2):  # retry once, then report the error
         try:
-            with urllib.request.urlopen(request, timeout=180) as response:
+            with urllib.request.urlopen(request, timeout=180) as response:  # nosec B310: fixed https URLs
                 return json.load(response)["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as error:
             if attempt == 2:
@@ -226,8 +255,9 @@ def ask(prompt, image_path=None, model=None, max_tokens=2000):
                 raise RuntimeError(f"model call failed: {error.reason}")
 
 
-def ask_json(prompt, image_path=None, max_tokens=2000):
+def ask_json(prompt, image_path=None, max_tokens=2000, backend=None):
     """Like ask(), but the reply must be a JSON object; tolerates code fences around it."""
-    reply = ask(prompt + "\n\nReply with only a JSON object, no other text.", image_path, max_tokens=max_tokens)
+    reply = ask(prompt + "\n\nReply with only a JSON object, no other text.", image_path,
+                max_tokens=max_tokens, backend=backend)
     start, end = reply.find("{"), reply.rfind("}")
     return json.loads(reply[start : end + 1])
