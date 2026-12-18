@@ -186,6 +186,35 @@ cloudflared tunnel --url http://127.0.0.1:8100      # expose ONLY this port; set
 
 Never tunnel port 8000: the studio has your camera, screen and Mac controls.
 
+## Fetch.ai agents (Agentverse, ASI:One)
+
+Three agents built with uAgents (`agents/`, its own uv project on Python 3.12), speaking the
+Agent Chat Protocol (AgentChatProtocol 0.3.0) and published with their manifests, so they can be
+found and used from ASI:One. They run **locally with a mailbox** because they call this studio.
+
+| Agent | Send it | Get back |
+|---|---|---|
+| **Sketch2Site** | a photo of a paper sketch + what it is for; later, changes in words | a live link to the built page; updated links |
+| **Brand Memory** | `brand: <fact>`, a question, `list`, `forget <id>` | saved ids, recalled facts (private per sender) |
+| **Change Gate** | two images, or one at a time; `low` / `medium` / `high` | changed yes/no, how much, and where |
+
+Run them:
+
+```bash
+# 1. the studio (repo root) and the public page server
+uv run uvicorn app.server:app --host 127.0.0.1 --port 8000
+uv run python scripts/serve_published.py
+cloudflared tunnel --url http://127.0.0.1:8100     # put the URL in PUBLIC_BASE_URL in .env
+
+# 2. the agents (seeds in agents/.env, see agents/.env.example; AGENT_API_TOKEN comes from .env)
+cd agents && uv sync && uv run python run.py
+```
+
+Then for each agent: open the inspector link it prints → **Connect** → **Mailbox**; on its
+Agentverse page set the name and handle (the README comes from `agents/profiles/`), and click
+**Chat with Agent** to try it from ASI:One. `uv run python print_addresses.py` prints the three
+addresses; `agents/MARKETPLACE.md` has the listings. Tests: `cd agents && uv run --group dev pytest`.
+
 ## Measured
 
 | Step | Time |
@@ -251,5 +280,6 @@ app/server.py    FastAPI app, job runner and queue, sources, local-only guard
 app/api.py       internal API for the agents (Bearer token)
 scripts/serve_published.py  serves only published/ (the one public port)
 ui/              studio UI, hand tracker (hand.js), click-to-edit script for previews
+agents/          the three Fetch.ai agents (own uv project)
 data/            sample brand guide and sketch vocabulary (fictional)
 ```
