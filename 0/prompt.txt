@@ -1,0 +1,1 @@
+captures four finger but doesnt react to sliding
