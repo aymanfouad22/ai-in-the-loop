@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MA59AMDTJFMKHBH3HKYM848Q",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "README.md",
+    "app/hand.py",
+    "app/server.py",
+    "ui/hand.js",
+    "ui/index.html"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 7321,
+    "cache_read_tokens": 1986569,
+    "output_tokens": 7092,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 132,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 19,
+      "credentialed_uri": 0,
+      "entropy": 13,
+      "key_context": 100,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
