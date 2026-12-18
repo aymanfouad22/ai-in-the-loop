@@ -179,8 +179,26 @@ const STATUS = {
 };
 
 // --- the loop -----------------------------------------------------------------------------
+// The loop runs on whichever window is visible: the studio, or the pop-out window when the
+// studio is covered (a hidden page's animation frames are paused by the browser).
+// In the studio: animation frames. In the pop-out: a tiny worker sends a tick every 33 ms.
+// Browsers slow down timers and animation frames of covered pages, but not a worker's timer
+// or its messages, and the camera keeps playing because it is visible in the pop-out.
+let clock = window, loopId = 0, ticker = null;
+function startLoop() {
+  const id = ++loopId;
+  if (ticker) { ticker.terminate(); ticker = null; }
+  if (clock !== window) {
+    ticker = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 33)"], { type: "text/javascript" })));
+    ticker.onmessage = () => { if (id === loopId) step(); };
+    return;
+  }
+  const tick = () => { if (id !== loopId) return; requestAnimationFrame(tick); step(); };
+  requestAnimationFrame(tick);
+}
+
 function step() {
-  requestAnimationFrame(step);
+  window.handFrames = (window.handFrames || 0) + 1;  // visible in devtools: is tracking running?
   const video = $("camera"), mode = $("hand-mode").value;
   window.handActive = mode !== "off" && !!video.srcObject;
   if (!window.handActive || !landmarker || !video.videoWidth) { draw(null); return; }
@@ -294,4 +312,42 @@ $("hand-task-send").addEventListener("click", () => { stopListening(); sendTask(
 $("hand-task").addEventListener("keydown", (e) => { if (e.key === "Enter") { stopListening(); sendTask(); } });
 $("hand-mic").addEventListener("click", () => (listening ? stopListening() : listen()));
 
-requestAnimationFrame(step);
+// --- pop-out: the camera floats above every app, so tracking keeps running anywhere ---------
+let pip = null;
+const PIP_CSS = `body{margin:0;background:#111;font:12px system-ui;color:#eee;overflow:hidden}
+.camera-wrap{position:relative;width:100%;height:calc(100vh - 26px)}
+video{width:100%;height:100%;object-fit:cover;display:block}
+#hand-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#pip-status{height:26px;line-height:26px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;
+
+async function popOut() {
+  if (pip) { pip.close(); return; }
+  if (!("documentPictureInPicture" in window)) { alert("This browser has no pop-out window (use Chrome 116 or later)."); return; }
+  if (!$("camera").srcObject) { alert("Start the camera first."); return; }
+  pip = await documentPictureInPicture.requestWindow({ width: 320, height: 266 });
+  const style = pip.document.createElement("style"); style.textContent = PIP_CSS;
+  pip.document.head.append(style);
+  pip.document.title = "Hand control";
+  const wrap = document.querySelector(".camera-wrap");
+  const status = pip.document.createElement("div"); status.id = "pip-status";
+  pip.document.body.append(wrap, status);
+  $("camera").play().catch(() => {});
+  $("hand-popout").textContent = "Put camera back";
+  clock = pip; startLoop();
+  pip.addEventListener("pagehide", () => {
+    $("camera-home").append(wrap);
+    $("camera").play().catch(() => {});
+    $("hand-popout").textContent = "Pop out camera (keeps working over other apps)";
+    pip = null; clock = window; startLoop();
+  });
+}
+$("hand-popout").addEventListener("click", popOut);
+
+// The pop-out lives in another document: find its elements there too.
+const _byId = document.getElementById.bind(document);
+document.getElementById = (id) => _byId(id) || (pip && pip.document.getElementById(id));
+// Mirror the status line into the pop-out.
+new MutationObserver(() => { const s = pip && pip.document.getElementById("pip-status"); if (s) s.textContent = $("hand-status").textContent; })
+  .observe($("hand-status"), { childList: true, characterData: true, subtree: true });
+
+startLoop();

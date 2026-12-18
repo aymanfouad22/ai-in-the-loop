@@ -148,6 +148,12 @@ fingertip), and a pinch only becomes a drag after it really moves. Point and spe
 browser's speech recognition (on-device when Chrome offers it, otherwise the browser's own
 service); untick "Listen after I point" to type instead.
 
+**Works over every app.** Click **Pop out camera** to move the camera and hand outline into a
+small always-on-top window (Chrome's Document Picture-in-Picture). Tracking then keeps running at
+full speed while the studio is covered: the camera stays visible in the pop-out, and a tiny
+worker drives the loop, since browsers slow down timers and animation frames of covered pages
+but not a worker's. Close the pop-out to put the camera back.
+
 Pick a mode under **Sources → Hand control**: **Off**, **Show only** (tracked in the studio, no
 mouse) or **On** (real cursor, after a confirmation). The dashed box on the camera is the part
 of the image that maps to the whole screen. While hand control is on, the camera's gate is

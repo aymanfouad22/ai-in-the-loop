@@ -149,10 +149,10 @@
     </section>
 
     <section class="tab" id="tab-sources">
-      <div class="camera-wrap">
+      <div id="camera-home"><div class="camera-wrap">
         <video id="camera" autoplay playsinline muted></video>
         <canvas id="hand-overlay"></canvas>
-      </div>
+      </div></div>
       <video id="screen" autoplay playsinline muted hidden></video>
       <div class="row">
         <button id="start-camera">Start camera</button>
@@ -188,6 +188,7 @@
         <option value="on">On: my finger moves the real cursor</option>
       </select>
       <label class="check"><input type="checkbox" id="hand-mirror" checked> Mirror (camera faces me)</label>
+      <button id="hand-popout" class="secondary">Pop out camera (keeps working over other apps)</button>
       <label class="check"><input type="checkbox" id="hand-voice" checked> Listen after I point (point and speak)</label>
       <div id="hand-status" class="gate-line muted">Point = cursor · pinch = click / drag · thumb + middle = right-click · two fingers = scroll · hold still = tell the agent · four fingers: slide = switch window, hold = pause.</div>
       <div id="hand-access" class="gate-line" hidden>Grant Accessibility to the app that started the server (System Settings → Privacy &amp; Security → Accessibility), then restart it.</div>
