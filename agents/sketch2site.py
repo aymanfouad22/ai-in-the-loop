@@ -9,7 +9,7 @@ from pathlib import Path
 
 from uagents import Agent, Context
 
-from common import RateLimit, Studio, chat_protocol, read_images, reply, seed
+from common import avatar, RateLimit, Studio, chat_protocol, read_images, reply, seed
 
 HOW_TO = ("Send me a photo of a paper sketch of a web page, with a sentence about what it is for "
           "(e.g. 'a landing page for my coffee shop'). I'll build it and send you a live link. "
@@ -55,6 +55,7 @@ def make_agent(port=8011):
     agent = Agent(name="sketch2site", seed=seed("SKETCH2SITE_SEED"), port=port, mailbox=True,
                   publish_agent_details=True, handle_messages_concurrently=True,
                   readme_path=str(Path(__file__).parent / "profiles" / "sketch2site.md"),
+                  avatar_url=avatar("sketch2site"),
                   description="Turns a photo of a paper sketch into a live web page.")
     studio = Studio()
 

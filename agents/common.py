@@ -47,6 +47,14 @@ def seed(name):
     return value
 
 
+AVATARS = "https://raw.githubusercontent.com/aymanfouad22/ai-in-the-loop/main/agents/avatars"
+
+
+def avatar(name):
+    """Public URL of an agent's avatar. Agentverse fetches it, so it is served from the public repo."""
+    return f"{AVATARS}/{name}.png"
+
+
 # --- replies ------------------------------------------------------------------------------
 
 def text_message(text):

@@ -10,7 +10,7 @@ import re
 
 from uagents import Agent, Context
 
-from common import RateLimit, Studio, chat_protocol, reply, seed
+from common import avatar, RateLimit, Studio, chat_protocol, reply, seed
 
 HOW_TO = ("I remember facts about your brand and answer questions from them.\n"
           "- `brand: our main colour is forest green #1f5130` to save a fact\n"
@@ -76,6 +76,7 @@ def make_agent(port=8012):
     agent = Agent(name="brand-memory", seed=seed("BRAND_MEMORY_SEED"), port=port, mailbox=True,
                   publish_agent_details=True, handle_messages_concurrently=True,
                   readme_path=str(Path(__file__).parent / "profiles" / "brand_memory.md"),
+                  avatar_url=avatar("brand-memory"),
                   description="Private long-term brand memory: save facts, ask questions, forget.")
     studio = Studio()
 

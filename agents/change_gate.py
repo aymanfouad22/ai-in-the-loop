@@ -13,7 +13,7 @@ import re
 from PIL import Image
 from uagents import Agent, Context
 
-from common import RateLimit, Studio, chat_protocol, read_images, reply, seed
+from common import avatar, RateLimit, Studio, chat_protocol, read_images, reply, seed
 
 HOW_TO = ("Send me two images (before and after), or one image now and another later, and I'll "
           "tell you if something meaningful changed and where. Add `low`, `medium` or `high` "
@@ -80,6 +80,7 @@ def make_agent(port=8013):
     agent = Agent(name="change-gate", seed=seed("CHANGE_GATE_SEED"), port=port, mailbox=True,
                   publish_agent_details=True,
                   readme_path=str(Path(__file__).parent / "profiles" / "change_gate.md"),
+                  avatar_url=avatar("change-gate"),
                   description="Tells you if something meaningful changed between two images, and where.")
     studio = Studio()
 
