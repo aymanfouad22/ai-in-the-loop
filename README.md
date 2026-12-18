@@ -136,9 +136,17 @@ macOS mouse and key events (Quartz).
 | Gesture | Does |
 |---|---|
 | Index finger only | the cursor follows your fingertip |
-| Pinch (thumb + index) | press and drag (move files, windows); open to drop |
-| Point and hold still 1.2 s | marks that spot; type what the agent should do there and freefall does it |
-| Four fingers, slide left or right | switch desktop (Ctrl+Left / Ctrl+Right, like the trackpad) |
+| Pinch thumb + index | quick = click, twice quickly = double-click, pinch and move = drag; open to drop |
+| Pinch thumb + middle | right-click |
+| Index + middle up, move up or down | scroll |
+| Point and hold still 1.2 s | marks that spot and listens: say what the agent should do there (or type it), and freefall does it at that point |
+| Four fingers, quick slide left or right | switch desktop (Ctrl+Left / Ctrl+Right, like the trackpad) |
+| Four fingers held still 1.5 s | pause or resume hand control |
+
+A click lands where you were pointing just before the pinch closed (closing a pinch pulls the
+fingertip), and a pinch only becomes a drag after it really moves. Point and speak uses the
+browser's speech recognition (on-device when Chrome offers it, otherwise the browser's own
+service); untick "Listen after I point" to type instead.
 
 Pick a mode under **Sources → Hand control**: **Off**, **Show only** (tracked in the studio, no
 mouse) or **On** (real cursor, after a confirmation). The dashed box on the camera is the part
@@ -188,7 +196,8 @@ Scan results:
 - sessions with full logs;
 - generated images and real photo edits;
 - actions on this Mac through freefall (dry run and live);
-- hand control: point, pinch-drag, point-and-tell, four-finger desktop switch.
+- hand control: point, click, double-click, right-click, drag, scroll, pause, point-and-speak,
+  four-finger desktop switch.
 
 **Next:**
 - whiteboard → slides;
