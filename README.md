@@ -140,7 +140,7 @@ macOS mouse and key events (Quartz).
 | Pinch thumb + middle | right-click |
 | Index + middle up, move up or down | scroll |
 | Point and hold still 1.2 s | marks that spot and listens: say what the agent should do there (or type it), and freefall does it at that point |
-| Four fingers, quick slide left or right | slide to the next / previous app window, on any desktop (the order stays fixed for 4 s so you can keep sliding) |
+| Four fingers, quick slide left or right | next / previous desktop or full-screen app, like the trackpad (Ctrl+Left / Ctrl+Right); a dropdown switches it to next / previous app instead |
 | Four fingers held very still 2.5 s | pause or resume hand control |
 
 A click lands where you were pointing just before the pinch closed (closing a pinch pulls the
@@ -203,7 +203,7 @@ Scan results:
 - generated images and real photo edits;
 - actions on this Mac through freefall (dry run and live);
 - hand control: point, click, double-click, right-click, drag, scroll, pause, point-and-speak,
-  four-finger window switch.
+  four-finger desktop switch (like the trackpad).
 
 **Next:**
 - whiteboard → slides;

@@ -373,6 +373,10 @@ async def hand_socket(socket: WebSocket):
             if not isinstance(message, dict):
                 continue
             done = hand.handle(message)
+            if done.get("switched") and current["id"]:
+                sessions.log(current["id"], f"hand: slid {done['switched']}", detail={
+                    "switched to": done.get("app"), "mode": hand.mode,
+                    "note": "Show only: nothing moves" if done.get("preview") else None})
             if done.get("marked") or done.get("switched"):
                 await socket.send_json(done)
     except (WebSocketDisconnect, ValueError):

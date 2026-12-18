@@ -9,7 +9,8 @@ frame into a gesture; this module only receives small messages and posts macOS e
 - right (thumb + middle):    right-click where the cursor is
 - scroll (index + middle):   scroll by the fingers' vertical movement
 - point and hold still:      mark that spot for the agent ("do X there")
-- four fingers, swipe:       slide to the next / previous app window (any desktop)
+- four fingers, swipe:       slide to the next desktop / full-screen app, like the trackpad
+                             (Ctrl+Left / Ctrl+Right); or, if chosen, the next app
 Pausing (four fingers held still) is handled in the browser, which then sends nothing.
 
 Modes (set by the user in the UI only): off, show (pointer drawn in the studio, no OS input),
@@ -90,6 +91,22 @@ def _app_order():
     return order
 
 
+KEY_LEFT, KEY_RIGHT = 123, 124
+
+
+def switch_desktop(direction):
+    """Ctrl+Left / Ctrl+Right, the Mission Control shortcuts behind the four-finger swipe.
+    macOS ignores synthetic arrow keys unless they carry the flags a real keyboard sends."""
+    flags = (Quartz.kCGEventFlagMaskControl | Quartz.kCGEventFlagMaskSecondaryFn
+             | Quartz.kCGEventFlagMaskNumericPad)
+    code = KEY_LEFT if direction == "left" else KEY_RIGHT
+    for is_down in (True, False):
+        event = Quartz.CGEventCreateKeyboardEvent(None, code, is_down)
+        Quartz.CGEventSetFlags(event, flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+    return f"desktop {direction}"
+
+
 def switch_window(direction):
     """Slide to the next (right) or previous (left) app; macOS moves to its desktop."""
     now = time.time()
@@ -166,7 +183,10 @@ def handle(message):
             done["scrolled"] = pixels
         if gesture == "four" and message.get("swipe") in ("left", "right"):
             done["switched"] = message["swipe"]
-            done["app"] = switch_window(message["swipe"])
+            if message.get("target") == "apps":
+                done["app"] = switch_window(message["swipe"])
+            else:
+                done["app"] = switch_desktop(message["swipe"])
         return done
 
 

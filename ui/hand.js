@@ -6,7 +6,7 @@
 //   pinch thumb + middle         -> right-click
 //   index + middle up, move      -> scroll
 //   point and hold still         -> mark the spot; say (or type) what the agent should do there
-//   four fingers + quick slide   -> slide to the next / previous window
+//   four fingers + quick slide   -> next / previous desktop (like the trackpad), or app
 //   four fingers held still      -> pause / resume hand control
 import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
 
@@ -72,8 +72,8 @@ function connect() {
     const done = JSON.parse(event.data);
     if (done.marked) onMarked(done.marked);
     if (done.switched) {
-      $("hand-status").textContent = done.app ? `Slid ${done.switched}: switched to ${done.app}.`
-        : done.preview ? `Slid ${done.switched} (Show only: would switch window).` : "Slid, but there is no other window to switch to.";
+      $("hand-status").textContent = done.app ? `Slid ${done.switched}: ${done.app.startsWith("desktop") ? "moved one desktop " + done.switched : "switched to " + done.app}.`
+        : done.preview ? `Slid ${done.switched} (Show only: would switch).` : "Slid, but there is no other window to switch to.";
       flashUntil = performance.now() + 1500;
     }
   };
@@ -285,7 +285,7 @@ function step() {
     const dx = px - swipeTrail[0].x;
     swipeDx = dx;
     if (Math.abs(dx) > SWIPE_DX && now - lastSwipe > SWIPE_COOLDOWN) {
-      message.swipe = dx > 0 ? "right" : "left"; message.gesture = "four"; lastSwipe = now; swipeTrail = []; stillFour = null;
+      message.swipe = dx > 0 ? "right" : "left"; message.gesture = "four"; message.target = $("hand-slide").value; lastSwipe = now; swipeTrail = []; stillFour = null;
       $("hand-status").dataset.flash = `Slide ${message.swipe}`;
       flashUntil = now + 1200;
     }
@@ -296,7 +296,7 @@ function step() {
   }
   lastGesture = gesture;
   if (now < flashUntil) { /* keep the slide / switch message on screen for a moment */ }
-  else if (gesture === "four") $("hand-status").textContent = `Four fingers: slide left or right to switch window (moved ${Math.round(Math.abs(swipeDx) * 100)}% of ${Math.round(SWIPE_DX * 100)}%). Hold still 2.5 s to pause.`;
+  else if (gesture === "four") $("hand-status").textContent = `Four fingers: slide left or right to switch (moved ${Math.round(Math.abs(swipeDx) * 100)}% of ${Math.round(SWIPE_DX * 100)}%). Hold still 2.5 s to pause.`;
   else $("hand-status").textContent = STATUS[gesture];
   draw(lm, gesture, ring);
 }
