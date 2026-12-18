@@ -20,7 +20,7 @@ _trigger = {}  # what started the current run
 
 TOOLS = [
     {"name": "look", "description": "Describe what one source shows right now (a vision call, "
-     "about 30 s). Only for a source you will NOT build from, to read context (text, a "
+     "about 5 s). Only for a source you will NOT build from, to read context (text, a "
      "reference design) from it. Never look at the source you build from: build_from looks "
      "at it itself.", "input_schema": {"source": "camera | screen | upload"}},
     {"name": "recall", "description": "Ask the user's long-term memory (Cognee: their sketch "
@@ -115,14 +115,15 @@ async def call_tool(tool, args, session_id, goal, sources, use_memory):
     if tool == "history":
         return [f"{e['kind']} {e['source'] or ''}".strip() for e in sessions.events(session_id, 15)]
     if tool == "build_from":
-        notes = args.get("notes")
-        full_goal = f"{goal}. Context from other sources: {notes}" if notes else goal
+        parts = []
+        if args.get("notes"):
+            parts.append(f"Context from other sources: {args['notes']}")
         if _images:
-            full_goal += ". Use these generated images (relative paths) instead of placeholders: " + "; ".join(
-                f"assets/{file} shows {what}" for file, what in _images)
+            parts.append("Use these generated images (relative paths) instead of placeholders: " + "; ".join(
+                f"assets/{file} shows {what}" for file, what in _images))
         frame = sources[source].get("marked") or sources[source]["frame"]  # the gate's boxed frame
-        record = await pipeline.run(frame, goal=full_goal, use_memory=use_memory,
-                                    session_id=session_id)
+        record = await pipeline.run(frame, goal=goal, use_memory=use_memory, session_id=session_id,
+                                    context=". ".join(parts) or None)
         sessions.log(session_id, f"output {record['mode']}", source=source, detail={
             k: record.get(k) for k in ("mode", "scene", "edits", "note", "timings")}, image=frame)
         return record

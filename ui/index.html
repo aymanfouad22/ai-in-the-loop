@@ -242,6 +242,14 @@
 </div>
 
 <script>
+// Every request that changes something carries X-AIL: 1; the server refuses those without it,
+// so other websites cannot drive this local app (see local_only in app/server.py).
+const _fetch = window.fetch.bind(window);
+window.fetch = (url, options = {}) => {
+  const method = (options.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") options.headers = { ...(options.headers || {}), "X-AIL": "1" };
+  return _fetch(url, options);
+};
 const $ = (id) => document.getElementById(id);
 document.querySelectorAll(".tabs button").forEach((tab) => tab.onclick = () => {
   document.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("on", t === tab));

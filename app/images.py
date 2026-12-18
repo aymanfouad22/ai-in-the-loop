@@ -14,6 +14,7 @@ import uuid
 from PIL import Image
 
 from app import memory  # noqa: F401  (loads .env before we read the key)
+from app import vision
 
 IMAGE_MODEL = os.environ.get("AISA_IMAGE_MODEL", "flux-dev")
 IMAGES_URL = "https://api.aisa.one/v1/images/generations"
@@ -21,14 +22,6 @@ MAX_DOWNLOAD = 15 * 1024 * 1024
 
 
 
-def _cli(name):
-    """Full path of a CLI, resolved from PATH once and checked, never a bare name (Bandit B607)."""
-    import shutil
-
-    path = shutil.which(name)
-    if not path:
-        raise RuntimeError(f"{name} CLI is not installed")
-    return path
 
 def safe_name(name):
     name = re.sub(r"[^a-z0-9-]+", "-", (name or "").lower()).strip("-")[:40]
@@ -73,7 +66,7 @@ def edit(input_path, instruction, folder, name=None):
                   "identical (same framing, objects, light). Save the edited image as edited.png in the "
                   "current folder. Do nothing else.")
         result = subprocess.run(
-            [_cli("codex"), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "workspace-write",
+            [vision.cli("codex"), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "workspace-write",
              "-C", str(work), "-i", str(source), "-"],
             input=prompt, capture_output=True, text=True, timeout=400)  # no shell; sandboxed to `work`
         edited = work / "edited.png"

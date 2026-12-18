@@ -106,7 +106,12 @@ function listen() {
   recognition.onresult = (event) => {
     const text = Array.from(event.results).map((r) => r[0].transcript).join(" ").trim();
     $("hand-task").value = text;
-    if (event.results[event.results.length - 1].isFinal && text) { stopListening(); sendTask(); }
+    if (event.results[event.results.length - 1].isFinal && text) {
+      stopListening();
+      // Live mode acts on the Mac: a misheard phrase must not run by itself. Confirm first.
+      if ($("os-mode").value === "live") { $("hand-mic").textContent = "Heard you. Press Do it (or Enter) to run it live."; $("hand-task").focus(); }
+      else sendTask();
+    }
   };
   recognition.onerror = (event) => {
     stopListening();

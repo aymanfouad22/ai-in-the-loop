@@ -30,7 +30,7 @@ _claude = None
 
 
 
-def _cli(name):
+def cli(name):
     """Full path of a CLI, resolved from PATH once and checked, never a bare name (Bandit B607)."""
     import shutil
 
@@ -127,8 +127,12 @@ def _ask_claude_sdk(prompt, image_path, max_tokens):
         return result or (texts[-1] if texts else "")
 
     # Our callers are synchronous but may already be inside an event loop: run in a thread.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, run()).result()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, run()).result()
+    finally:
+        if image_path:
+            small.unlink(missing_ok=True)  # a camera frame: do not leave copies in /tmp
 
 
 def _small_copy(image_path, folder):
@@ -152,7 +156,7 @@ def _ask_codex(prompt, image_path):
 
     with tempfile.TemporaryDirectory() as folder:
         answer = Path(folder) / "answer.txt"
-        command = [_cli("codex"), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+        command = [cli("codex"), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
                    "-C", folder, "-o", str(answer)]
         if os.environ.get("CODEX_MODEL"):
             command += ["-m", os.environ["CODEX_MODEL"]]
@@ -175,7 +179,7 @@ def _ask_gemini(prompt, image_path):
         if image_path:
             _small_copy(image_path, folder)
             prompt = "Look at the image @frame.jpg first. It is the image this task is about.\n\n" + prompt
-        command = [_cli("gemini"), "-p", prompt + ONLY_OUTPUT, "-o", "text", "--approval-mode", "plan"]
+        command = [cli("gemini"), "-p", prompt + ONLY_OUTPUT, "-o", "text", "--approval-mode", "plan"]
         if os.environ.get("GEMINI_MODEL"):
             command += ["-m", os.environ["GEMINI_MODEL"]]
         result = subprocess.run(command, capture_output=True, text=True, timeout=600, cwd=folder)  # no shell

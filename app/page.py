@@ -68,15 +68,27 @@ def parse_edits(reply):
 
 
 def clean_id(value):
-    """Models sometimes echo placeholder text, e.g. '<existing cta>' or 'section:cta'."""
+    """Reduce an id to [a-z0-9-], the only characters the SECTION marker regex finds again.
+
+    Models sometimes echo placeholder text ('<existing cta>', 'section:cta') or use dots
+    ('pricing.v2'); an id the regex cannot match would make its section vanish from the outline.
+    Returns "" when nothing usable is left.
+    """
     value = re.sub(r"[<>]|\bexisting\b|\bsection:?", "", str(value)).strip().lower()
-    return re.sub(r"\s+", "-", value)
+    value = re.sub(r"[^a-z0-9-]+", "-", value)
+    return re.sub(r"-{2,}", "-", value).strip("-")
 
 
 def apply(page, edit):
     """Apply one edit. Raises ValueError if it does not fit the page (caller rebuilds instead)."""
-    action, section_id = edit["action"], clean_id(edit["id"])
+    action, section_id = edit["action"], clean_id(edit.get("id", ""))
     ids = section_ids(page)
+    if not section_id:
+        if action != "add":
+            raise ValueError(f"no usable section id in {edit.get('id')!r}")
+        section_id = f"section-{len(ids) + 1}"
+        while section_id in ids:
+            section_id += "-new"
 
     if action == "add":
         if section_id in ids:

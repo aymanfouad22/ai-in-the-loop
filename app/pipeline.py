@@ -6,6 +6,7 @@ and apply small section edits (app/page.py) instead of regenerating everything.
 
 import asyncio
 import json
+import re
 import time
 
 from app import memory, page, vision
@@ -43,12 +44,14 @@ SECTION_RULES = (
 
 
 async def run(image_path=None, goal=None, instruction=None, use_memory=True, session_id=None,
-              rebuild=False):
+              rebuild=False, context=None):
     """Process one frame, or a written instruction for the current page.
 
     image_path: a photo of the work (None = text-only instruction on the current page).
     goal: what the user wants overall. It is saved, so later frames keep working toward it.
     instruction: a one-off change in words ("add a FAQ"); used once, never saved as the goal.
+    context: extra facts for this run only (notes from other sources, generated image paths);
+        used in prompts, never saved, so it cannot change the goal or the "nothing new" check.
     Returns a record of what was seen, recalled, decided and written.
     """
     timings = {}
@@ -82,11 +85,13 @@ async def run(image_path=None, goal=None, instruction=None, use_memory=True, ses
     mode = "instruction" if instruction_only else ("edit" if editing else "build")
     record = {"image": str(image_path) if image_path else None, "goal": goal,
               "instruction": instruction, "mode": mode, "seen": seen}
-    if mode == "edit" and not seen["elements"] and goal == state.get("goal"):
+    if mode == "edit" and not seen["elements"] and not instruction and goal == state.get("goal"):
         record.update(scene=state["scene"], memories=[], output=str(config["output"]),
                       note="Nothing new in this frame.", timings=timings)
         return finish(record)
 
+    saved_goal = goal
+    goal = f"{goal}. {context}" if goal and context else (goal or context)  # prompts only
     wish = " ".join(part for part in (goal, instruction) if part)
     memories = await recall(seen, wish, session_id) if use_memory else []
     lap("recall")
@@ -110,7 +115,7 @@ async def run(image_path=None, goal=None, instruction=None, use_memory=True, ses
         # would slice it apart, so rebuild the whole unit with every element and the story.
         record["note"] = "The output is one app, so it was rebuilt with the new elements inside it."
         build(config, {"surface": seen["surface"], "elements": elements}, memories, goal, instruction)
-        save_state(scene, elements, goal, step(seen, instruction))
+        save_state(scene, elements, saved_goal, step(seen, instruction))
         record["output"] = str(config["output"])
     elif editing:
         try:
@@ -119,11 +124,11 @@ async def run(image_path=None, goal=None, instruction=None, use_memory=True, ses
         except (ValueError, KeyError, json.JSONDecodeError) as error:
             record["note"] = f"Edit did not fit ({error}); rebuilt the page instead."
             build(config, {"surface": seen["surface"], "elements": elements}, memories, goal)
-        save_state(scene, elements, goal, step(seen, instruction))
+        save_state(scene, elements, saved_goal, step(seen, instruction))
         record["output"] = str(config["output"])
     else:
         build(config, seen, memories, goal)
-        save_state(scene, elements, goal, step(seen, instruction))
+        save_state(scene, elements, saved_goal, step(seen, instruction))
         record["output"] = str(config["output"])
     lap("build" if mode == "build" else "edit")
 
@@ -232,7 +237,7 @@ def build(config, seen, memories, goal, instruction=None):
         f"{config['goal']}\n{SECTION_RULES}\n\nReply with only the complete HTML document.",
         max_tokens=6000,
     )
-    html = reply[reply.find("<") : reply.rfind(">") + 1]  # drop any code fences around it
+    html = extract_html(reply, whole_page=True)
     config["output"].parent.mkdir(parents=True, exist_ok=True)
     config["output"].write_text(html)
 
@@ -261,6 +266,20 @@ def edit(config, seen, memories, goal, instruction=None):
         current = page.apply(current, change)
     config["output"].write_text(current)
     return edits
+
+
+def extract_html(reply, whole_page=False):
+    """The HTML inside a model reply, without code fences around it.
+
+    Raises ValueError instead of returning "" for prose or a refusal, so an empty or broken
+    file never overwrites a working page.
+    """
+    html = reply[reply.find("<") : reply.rfind(">") + 1] if "<" in reply else ""
+    if not re.search(r"<[a-zA-Z!]", html):
+        raise ValueError("the model did not return HTML")
+    if whole_page and not re.search(r"<html|<body", html, re.I):
+        raise ValueError("the model did not return a full HTML page")
+    return html
 
 
 def list_objects():
@@ -307,7 +326,7 @@ async def edit_object(object_id, instruction, use_memory=True, session_id=None):
         "no code fences).",
         max_tokens=3000,
     )
-    html = reply[reply.find("<") : reply.rfind(">") + 1]
+    html = extract_html(reply)
     updated = page.apply(current, {"action": "replace", "id": object_id, "html": html})
     config["output"].write_text(updated)
     timings["edit"] = round(time.time() - clock, 1)

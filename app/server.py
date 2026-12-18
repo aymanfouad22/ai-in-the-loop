@@ -32,12 +32,31 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(docs_url=None, redoc_url=None)
 
+LOCAL_HOSTS = {"127.0.0.1:8000", "localhost:8000"}
+
+
+@app.middleware("http")
+async def local_only(request, call_next):
+    """Block other websites from driving this local server.
+
+    Host must be our own address on every request: a DNS-rebinding page arrives with its own
+    domain in Host. Every request that changes something (non-GET) must also carry the
+    custom header X-AIL: 1, which a cross-site form or simple fetch cannot add without a CORS
+    preflight, and we answer no preflights. /api/* has its own Bearer token instead.
+    """
+    if request.headers.get("host") not in LOCAL_HOSTS:
+        return JSONResponse({"detail": "wrong host"}, status_code=403)
+    if (request.method not in ("GET", "HEAD") and not request.url.path.startswith("/api/")
+            and request.headers.get("x-ail") != "1"):
+        return JSONResponse({"detail": "missing X-AIL header"}, status_code=403)
+    return await call_next(request)
+
 # All agent work runs one job at a time on a single worker thread with its own event loop:
 # Cognee needs one owner, and the model calls block while they wait.
 _worker = ThreadPoolExecutor(max_workers=1)
 _loop = asyncio.new_event_loop()
 _status_lock = threading.Lock()
-status = {"busy": False, "job": None, "started": None, "error": None, "last": None}
+status = {"busy": False, "job": None, "started": None, "error": None, "last": None, "queued": 0}
 
 
 def _run_job(name, make_coroutine):
@@ -432,7 +451,7 @@ def teach(body: Instruction):
             sessions.log(current["id"], "taught", detail={"fact": body.text.strip()})
         return {"mode": "teach", "taught": body.text.strip()}
 
-    return start_job("learning", learn)
+    return start_job("learning", learn, queue=True)
 
 
 @app.get("/learned")
@@ -457,7 +476,7 @@ def forget(body: ForgetRequest):
             sessions.log(current["id"], "forgot", detail={"id": body.id})
         return {"mode": "forget", "forgot": body.id}
 
-    return start_job("forgetting", drop)
+    return start_job("forgetting", drop, queue=True)
 
 
 @app.post("/correct")
@@ -468,4 +487,4 @@ def correct(body: Instruction):
             sessions.log(current["id"], "corrected", detail={"fact": body.text.strip()})
         return {"mode": "correction", "taught": body.text.strip()}
 
-    return start_job("learning from your correction", learn_from_correction)
+    return start_job("learning from your correction", learn_from_correction, queue=True)
