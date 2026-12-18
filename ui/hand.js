@@ -6,7 +6,7 @@
 //   pinch thumb + middle         -> right-click
 //   index + middle up, move      -> scroll
 //   point and hold still         -> mark the spot; say (or type) what the agent should do there
-//   four fingers + quick slide   -> switch desktop left / right
+//   four fingers + quick slide   -> slide to the next / previous window
 //   four fingers held still      -> pause / resume hand control
 import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
 
@@ -70,7 +70,7 @@ function connect() {
   socket.onmessage = (event) => {
     const done = JSON.parse(event.data);
     if (done.marked) onMarked(done.marked);
-    if (done.switched) $("hand-status").textContent = `Switched desktop ${done.switched}.`;
+    if (done.switched) $("hand-status").textContent = done.app ? `Switched to ${done.app}.` : "No other window to switch to.";
   };
 }
 
@@ -174,7 +174,7 @@ const STATUS = {
   pinch: "Pinch: quick = click, twice = double-click, move = drag.",
   right: "Right-click.",
   scroll: "Two fingers: move up or down to scroll.",
-  four: "Four fingers: slide to switch desktop, hold still to pause.",
+  four: "Four fingers: slide left or right to switch window, hold still to pause.",
   none: "Hand seen. Point with your index finger.",
 };
 

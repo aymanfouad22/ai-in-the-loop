@@ -9,7 +9,7 @@ frame into a gesture; this module only receives small messages and posts macOS e
 - right (thumb + middle):    right-click where the cursor is
 - scroll (index + middle):   scroll by the fingers' vertical movement
 - point and hold still:      mark that spot for the agent ("do X there")
-- four fingers, swipe:       switch desktop left/right (Ctrl+Left / Ctrl+Right, like the trackpad)
+- four fingers, swipe:       slide to the next / previous app window (any desktop)
 Pausing (four fingers held still) is handled in the browser, which then sends nothing.
 
 Modes (set by the user in the UI only): off, show (pointer drawn in the studio, no OS input),
@@ -17,6 +17,9 @@ on (real events). Losing the hand, or no message for 0.5 s, always releases a he
 Posting events needs Accessibility for the app that started this server.
 """
 
+import os
+import shutil
+import subprocess  # nosec B404: only /usr/bin/open with a bundle id, no shell
 import sys
 import threading
 import time
@@ -31,12 +34,15 @@ _clicks = 1
 _lock = threading.Lock()
 
 if sys.platform == "darwin":
+    import AppKit
     import HIServices
     import Quartz
 else:  # the rest of the app runs anywhere; hand control is macOS only
-    Quartz = HIServices = None
+    AppKit = Quartz = HIServices = None
 
-KEY_LEFT, KEY_RIGHT = 123, 124
+_carousel = {"pids": [], "index": 0, "at": 0.0}  # app order frozen for a burst of swipes
+CAROUSEL_SECONDS = 4
+OPEN = shutil.which("open")
 
 
 def ready():
@@ -63,11 +69,48 @@ def _cursor():
     return location.x, location.y
 
 
-def _key(code, flags):
-    for is_down in (True, False):
-        event = Quartz.CGEventCreateKeyboardEvent(None, code, is_down)
-        Quartz.CGEventSetFlags(event, flags)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+def _app_order():
+    """Apps with a real window: the ones on this desktop front to back, then the others."""
+    def regular(pid):
+        app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        return app and app.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular and not app.isHidden()
+
+    def windows(option):
+        for w in Quartz.CGWindowListCopyWindowInfo(option | Quartz.kCGWindowListExcludeDesktopElements,
+                                                   Quartz.kCGNullWindowID) or []:
+            bounds = w.get("kCGWindowBounds") or {}
+            if (w.get("kCGWindowLayer") == 0 and w.get("kCGWindowAlpha", 1) > 0
+                    and bounds.get("Width", 0) >= 300 and bounds.get("Height", 0) >= 200):
+                yield w.get("kCGWindowOwnerPID")
+
+    order = []
+    for pid in list(windows(Quartz.kCGWindowListOptionOnScreenOnly)) + list(windows(Quartz.kCGWindowListOptionAll)):
+        if pid not in order and pid != os.getpid() and regular(pid):
+            order.append(pid)
+    return order
+
+
+def switch_window(direction):
+    """Slide to the next (right) or previous (left) app; macOS moves to its desktop."""
+    now = time.time()
+    if now - _carousel["at"] > CAROUSEL_SECONDS or not _carousel["pids"]:
+        _carousel.update(pids=_app_order(), index=0)
+    _carousel["at"] = now
+    pids = _carousel["pids"]
+    if len(pids) < 2:
+        return None
+    _carousel["index"] = (_carousel["index"] + (1 if direction == "right" else -1)) % len(pids)
+    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pids[_carousel["index"]])
+    if not app:
+        return None
+    bundle = app.bundleIdentifier()
+    if bundle and OPEN:
+        # LaunchServices, like clicking the Dock: works from the background and follows the
+        # app to its desktop (activate() is refused there since macOS 14). Not waited on.
+        subprocess.Popen([OPEN, "-b", bundle], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # nosec B603
+    else:
+        app.activateWithOptions_(AppKit.NSApplicationActivateAllWindows)
+    return app.localizedName()
 
 
 def handle(message):
@@ -120,8 +163,8 @@ def handle(message):
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
             done["scrolled"] = pixels
         if gesture == "four" and message.get("swipe") in ("left", "right"):
-            _key(KEY_LEFT if message["swipe"] == "left" else KEY_RIGHT, Quartz.kCGEventFlagMaskControl)
             done["switched"] = message["swipe"]
+            done["app"] = switch_window(message["swipe"])
         return done
 
 
