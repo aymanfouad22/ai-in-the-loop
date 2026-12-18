@@ -1,0 +1,139 @@
+do i need a global link to post it on agent verse
+
+---
+
+<pasted_content id="9a96">
+ctions active and exiting
+2026-12-18T21:55:28Z INF Tunnel server stopped
+2026-12-18T21:55:28Z INF Metrics server stopped
+(ai-in-the-loop) ayemanfouad@Ayemans-MacBook-Pro sketchmemory % 
+(ai-in-the-loop) ayemanfouad@Ayemans-MacBook-Pro sketchmemory % cd agents
+(ai-in-the-loop) ayemanfouad@Ayemans-MacBook-Pro agents % uv run pthon run.py
+warning: `VIRTUAL_ENV=/Users/ayemanfouad/Downloads/sketchmemory/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+error: Failed to spawn: pthon
+  cause: No such file or directory (os error 2)
+(ai-in-the-loop) ayemanfouad@Ayemans-MacBook-Pro agents %
+</pasted_content id="9a96">
+
+---
+
+what endpoint should i chose in the platform then
+
+---
+
+<pasted_content id="9a96">
+o spawn: pthon
+  cause: No such file or directory (os error 2)
+(ai-in-the-loop) ayemanfouad@Ayemans-MacBook-Pro agents % uv run python run.py
+warning: `VIRTUAL_ENV=/Users/ayemanfouad/Downloads/sketchmemory/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+sketch2site    REDACTED
+               inspector: https://agentverse.ai/inspect/?uri=http%3A//127.0.0.1%3A8010&REDACTED
+brand-memory   REDACTED
+               inspector: https://agentverse.ai/inspect/?uri=http%3A//127.0.0.1%3A8010&REDACTED
+change-gate    REDACTED
+               inspector: https://agentverse.ai/inspect/?uri=http%3A//127.0.0.1%3A8010&REDACTED
+INFO:     [sketch2site]: Starting agent with address: REDACTED
+INFO:     [brand-memory]: Starting agent with address: REDACTED
+INFO:     [change-gate]: Starting agent with address: REDACTED
+WARNING:  [sketch2site]: I do not have enough funds to register on Almanac contract
+WARNING:  [sketch2site]: To enable contract registration, send funds to wallet address: fetch1glxtpk2pqfdszlp03qewqr08x5ljh8pr2mt9ld
+WARNING:  [sketch2site]: To register on testnet Almanac contract, create agent with 'Agent(..., network="testnet")'
+WARNING:  [brand-memory]: I do not have enough funds to register on Almanac contract
+WARNING:  [brand-memory]: To enable contract registration, send funds to wallet address: REDACTED
+WARNING:  [brand-memory]: To register on testnet Almanac contract, create agent with 'Agent(..., network="testnet")'
+WARNING:  [change-gate]: I do not have enough funds to register on Almanac contract
+WARNING:  [change-gate]: To enable contract registration, send funds to wallet address: fetch1w6hqwqd57dphtnftm7h7jy73qkz7tr938ug0fp
+WARNING:  [change-gate]: To register on testnet Almanac contract, create agent with 'Agent(..., network="testnet")'
+INFO:     [bureau]: Starting server on http://127.0.0.1:8010 (Press CTRL+C to quit)
+INFO:     [sketch2site]: Starting mailbox client for https://agentverse.ai
+INFO:     [brand-memory]: Starting mailbox client for https://agentverse.ai
+INFO:     [change-gate]: Starting mailbox client for https://agentverse.ai
+INFO:     [sketch2site]: Manifest published successfully: AgentChatProtocol
+INFO:     [brand-memory]: Agent registration status updated to active
+INFO:     [brand-memory]: Manifest published successfully: AgentChatProtocol
+INFO:     [sketch2site]: Agent registration status updated to active
+WARNING:  [sketch2site]: Agent mailbox not found: create one using the agent inspector
+WARNING:  [brand-memory]: Agent mailbox not found: create one using the agent inspector
+INFO:     [change-gate]: Agent registration status updated to active
+INFO:     [change-gate]: Manifest published successfully: AgentChatProtocol
+INFO:     [bureau]: Batch registration on Almanac API successful
+WARNING:  [change-gate]: Agent mailbox not found: create one using the agent inspector
+</pasted_content id="9a96">
+
+which onwe
+
+---
+
+lis tth elinks
+
+---
+
+can they share all endpoints cuz the platform is aksing for one endpoint
+
+---
+
+<pasted_content id="9a96">
+Agentverse - Create or Connect an Agent
+Start
+
+Integrate
+
+Details
+
+Discovery
+
+Launch
+
+Connect your agent
+Follow the steps below to connect your agent into Agentverse.
+
+Setup
+Ensure you are in an environment with Python 3.10+.
+Set the AGENT_SEED_PHRASE environment variable to the seed your agent already uses (or a new secret phrase you choose and keep). This is not provided here - it must match the seed in your agent code.
+Set the AGENTVERSE_KEY environment variable.
+Copy
+
+Add this code to your agent file
+import os
+from uagents_core.utils.registration import (
+    register_chat_agent,
+    RegistrationRequestCredentials,
+)
+
+register_chat_agent(
+    "Ai in the loop",
+    "http://127.0.0.1:8010",
+    active=True,
+    credentials=RegistrationRequestCredentials(
+        agentverse_api_key=REDACTED,
+        agent_seed_phrase=os.environ["AGENT_SEED_PHRASE"],        
+    ),
+)
+Copy
+Logo
+© 2026 Agentverse
+Terms
+Privacy
+Docs
+Get ASI Wallet
+Blog
+Careers
+Press
+</pasted_content id="9a96">
+
+---
+
+coild not find agent in my local host
+
+---
+
+<pasted_content id="9a96">
+% uv run python connect.py
+warning: `VIRTUAL_ENV=/Users/ayemanfouad/Downloads/sketchmemory/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+Nothing on port 8010. Start the agents first: uv run python run.py
+(ai-in-the-loop) ayemanfouad@Ayemans-MacBook-Pro agents %
+</pasted_content id="9a96">
+
+---
+
+commit and push
