@@ -120,3 +120,27 @@ async def correct(what_was_wrong, dataset="vocabulary"):
     await cognee.remember(f"Correction from the user: {what_was_wrong}", dataset_name=dataset,
                           self_improvement=False)
     return await cognee.improve(dataset)
+
+
+# Agents (agents/) store memories for other people: each caller gets its own datasets, named
+# from a hash of its address, so buyers never see each other's memories or the studio's own
+# "brand" and "vocabulary" datasets.
+TENANT_KINDS = ("brand", "vocabulary")
+
+
+def tenant_dataset(tenant, kind):
+    import hashlib
+
+    if kind not in TENANT_KINDS:
+        raise ValueError(f"kind must be one of {TENANT_KINDS}")
+    return f"{kind}_{hashlib.sha256(tenant.encode()).hexdigest()[:16]}"
+
+
+async def tenant_recall(tenant, question, top_k=5):
+    """Recall only from this caller's own datasets (none yet: nothing to recall)."""
+    names = {s.name for s in await cognee.datasets.list_datasets()}
+    mine = [tenant_dataset(tenant, kind) for kind in TENANT_KINDS if tenant_dataset(tenant, kind) in names]
+    if not mine:
+        return []
+    return await recall(question, datasets=mine, raw=True, top_k=top_k)
+

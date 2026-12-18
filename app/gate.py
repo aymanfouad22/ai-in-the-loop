@@ -75,6 +75,24 @@ class Gate:
         self.reference = prepare(image)
 
 
+def compare(before, after, level="medium"):
+    """Stateless check of two images (no model): did something significant change, and where?
+
+    The box is in the AFTER image's own pixels (not work size), or None.
+    """
+    settings = LEVELS.get(level, LEVELS["medium"])
+    change, box = difference(prepare(before), prepare(after))
+    changed = change >= settings["min_change"]
+    if changed and box:
+        sx, sy = after.width / WORK_SIZE[0], after.height / WORK_SIZE[1]
+        x0, y0, x1, y1 = box
+        box = [round(x0 * sx), round(y0 * sy), min(after.width, round(x1 * sx)), min(after.height, round(y1 * sy))]
+    else:
+        box = None
+    return {"changed": changed, "change": round(change, 4), "box": box,
+            "level": level if level in LEVELS else "medium"}
+
+
 def highlight(image, box):
     """Draw the changed region (work-size box) as a red rectangle on the full-size frame."""
     marked = image.convert("RGB").copy()

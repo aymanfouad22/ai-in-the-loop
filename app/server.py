@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from app import agent, computer, hand, memory, pipeline, sessions
+from app import agent, api, computer, hand, memory, pipeline, sessions
 from app.gate import LEVELS, Gate, highlight
 from app.memory import ROOT
 from app.scenes import SCENES
@@ -31,6 +31,8 @@ CAPTURES = ROOT / "captures"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(docs_url=None, redoc_url=None)
+
+app.include_router(api.router)
 
 LOCAL_HOSTS = {"127.0.0.1:8000", "localhost:8000"}
 

@@ -161,6 +161,31 @@ paused so moving your hand does not wake the agent. Losing the hand, or half a s
 message, always releases a held button. The WebSocket accepts only this app's own origin, so no
 other website can drive the mouse. Grant **Accessibility** to the app that starts the server.
 
+### Internal API for agents
+
+Our Fetch.ai agents (`agents/`) run in their own process and call the studio over 127.0.0.1.
+Every `/api/*` route needs `Authorization: Bearer $AGENT_API_TOKEN` (set it in `.env`;
+`openssl rand -hex 32`). Work runs on the studio's single worker thread, so it never
+interleaves with studio jobs, and agent requests never touch the studio's current page.
+
+| Route | Does |
+|---|---|
+| `POST /api/sketch2site` (image, goal) | builds a page in a new session, publishes it, returns `{"job"}` |
+| `GET /api/jobs/{id}` | `queued / running / done / error` and the result (`page_id`, `url`, `elements`) |
+| `POST /api/sketch2site/{page_id}/edit` | applies an instruction to that page and republishes |
+| `POST /api/memory/teach / recall / forget`, `GET /api/memory/list` | per-caller memory: datasets named from a hash of the caller's address, never the studio's own |
+| `POST /api/gate/compare` (before, after, level) | stateless change check with the box in the image's own pixels; `?marked=1` adds a marked JPEG |
+
+**Publishing.** Built pages are copied to `published/<id>/` and served by a separate tiny server
+that serves nothing else (no listings, no dotfiles, strict CSP):
+
+```bash
+uv run python scripts/serve_published.py            # 127.0.0.1:8100
+cloudflared tunnel --url http://127.0.0.1:8100      # expose ONLY this port; set PUBLIC_BASE_URL to the tunnel URL
+```
+
+Never tunnel port 8000: the studio has your camera, screen and Mac controls.
+
 ## Measured
 
 | Step | Time |
@@ -222,7 +247,9 @@ app/vision.py    model calls (Claude Agent SDK default; Codex, Gemini, AIsa)
 app/images.py    image generation (flux-dev) and photo edits (Codex)
 app/computer.py  OS control through freefall (off, dry run, live)
 app/hand.py      gestures → macOS pointer and key events (Quartz)
-app/server.py    FastAPI app, job runner and queue, sources
+app/server.py    FastAPI app, job runner and queue, sources, local-only guard
+app/api.py       internal API for the agents (Bearer token)
+scripts/serve_published.py  serves only published/ (the one public port)
 ui/              studio UI, hand tracker (hand.js), click-to-edit script for previews
 data/            sample brand guide and sketch vocabulary (fictional)
 ```

@@ -17,3 +17,5 @@ captures/
 # OS
 .DS_Store
 sessions/
+
+published/
